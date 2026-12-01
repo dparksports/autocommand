@@ -94,6 +94,17 @@
                         <TextBlock x:Name="DeniedChip" Text="0 denied · 10 min"
                                    Foreground="#E5534B" FontSize="11" FontFamily="Consolas"/>
                     </Border>
+                    <!-- Sniffer-liveness chip (capture honesty): the raw-socket
+                         sniffer's own packet tally and live SIO_RCVALL flavor.
+                         Rows only move when the sniffer sees the connection's
+                         remote IP — a dead capture says so here instead of a
+                         silent 0/0 reading as "no replies came back". -->
+                    <Border x:Name="SnifferChipBorder" Background="{DynamicResource BadgeBlueBg}" CornerRadius="10" Padding="10,3" Margin="0,0,8,0"
+                            Visibility="Collapsed"
+                            ToolTip="The packet sniffer's own tally (every packet observed, not per row), and which capture flavor went live. A row's TX/RX counters move only when the sniffer sees that connection's remote IP. Loopback rows (127.0.0.1) never cross the NIC, so they always stay at zero — by design.">
+                        <TextBlock x:Name="SnifferChip" Text="sniffer: off"
+                                   Foreground="{DynamicResource AccentBlueBrush}" FontSize="11" FontFamily="Consolas"/>
+                    </Border>
                     <Border Background="{DynamicResource BadgeBlueBg}" CornerRadius="10" Padding="10,3">
                         <TextBlock x:Name="DnsCacheChip" Text="DNS cache: 0 entries"
                                    Foreground="{DynamicResource AccentBlueBrush}" FontSize="11" FontFamily="Consolas"/>
