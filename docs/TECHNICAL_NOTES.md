@@ -23,7 +23,7 @@ How AutoCommand delivers what the [README](../README.md) promises: the technolog
 | Concern | Technology |
 |---|---|
 | Connection events | Sysmon — `EventLogWatcher` over the `Microsoft-Windows-Sysmon/Operational` channel; the installer configures the manifest via `wevtutil` and can repair inconsistent installs |
-| Packet counters | Raw-socket sniffer — `IOControlCode.ReceiveAll` (SIO_RCVALL) on raw IP sockets, one IPv4 plus a best-effort IPv6 socket; no WinPcap/Npcap dependency |
+| Packet counters | Raw-socket sniffer — `IOControlCode.ReceiveAll` (SIO_RCVALL) on raw IP sockets, one IPv4 plus a best-effort IPv6 socket; `RCVALL_IPLEVEL` first with `RCVALL_ON` fallback (same capture-honesty fix as `TcpStreamCaptureService` — on NICs that ignore promiscuous mode, `RCVALL_ON` silently delivers nothing and every Tx/Rx counter pins at zero); a toolbar liveness chip reports the live flavor and the sniffer's own inbound/outbound tally (warning states past a 30-second grace), so a dead capture reads as "not observed", not "nothing came back"; no WinPcap/Npcap dependency |
 | Name resolution | Background reverse-DNS + org-label service — see **DNS & org resolution** below |
 | Task attribution | taskhostw instance GUID on the command line correlated with Task Scheduler history (the channel is enabled once if off); COM-handler tasks get their ClassId resolved through `HKCR\CLSID\{…}\InprocServer32` to the handler DLL, flagged when unregistered |
 | Live ordering | WPF `ICollectionView` live sorting on the row's `LastSeen` timestamp; stale rows detected off a UI timer |

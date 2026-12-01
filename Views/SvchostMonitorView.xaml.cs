@@ -35,6 +35,11 @@ namespace AutoCommand.Views
         private RawSocketSnifferService _snifferService;
         private readonly SysmonInstallerService _installerService = new();
         private bool _isMonitoring = false;
+        // Grace anchor for the sniffer-liveness chip: a fresh Start() binds its
+        // sockets on a background task and a quiet machine may legitimately see
+        // nothing for a few seconds — only past this timestamp does "no packets"
+        // render as a warning instead of a neutral tally.
+        private DateTime _snifferStartedUtc = DateTime.MinValue;
         private DispatcherTimer _saveTimer;
         private DispatcherTimer _lastSeenRefreshTimer;
         // absolute on purpose: a relative path resolves against the CWD,
@@ -271,6 +276,7 @@ namespace AutoCommand.Views
                 DnsCacheChip.Text = $"DNS cache: {_dnsService.CacheCount} entries";
                 UpdateHighTxChip();
                 UpdateDeniedChip();
+                UpdateSnifferChip();
             };
             _lastSeenRefreshTimer.Start();
 
@@ -671,6 +677,68 @@ namespace AutoCommand.Views
             catch { /* feed unavailable — chip stays hidden */ }
         }
 
+        // Warning-state brushes for the sniffer chip — the same hex pair the
+        // DeniedChip carries in XAML (theme-independent semantic red).
+        private static readonly System.Windows.Media.Brush SnifferWarnTextBrush =
+            new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0xFF, 0xE5, 0x53, 0x4B));
+
+        private static readonly System.Windows.Media.Brush SnifferWarnBgBrush =
+            new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(0x22, 0xE5, 0x53, 0x4B));
+
+        /// <summary>
+        /// The sniffer-liveness chip — capture honesty for the Process Monitor,
+        /// mirroring TcpStreamCaptureService's one-way banner: the sniffer
+        /// tallies every packet it observes (inbound vs outbound, independent
+        /// of row matching) and the chip shows which SIO_RCVALL flavor went
+        /// live plus those tallies. Past the grace window a dead capture says
+        /// so in the warning color instead of letting the grid's silent 0/0
+        /// read as "no replies ever came back" — and a one-way capture names
+        /// the half that is missing.
+        /// </summary>
+        private void UpdateSnifferChip()
+        {
+            if (!_isMonitoring)
+            {
+                SnifferChipBorder.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            string mode = _snifferService.CaptureMode;
+
+            if (mode == "off") // the bind task has not chosen a flavor yet — stay quiet
+            {
+                SnifferChipBorder.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            long inbound = _snifferService.InboundPackets;
+            long outbound = _snifferService.OutboundPackets;
+            bool pastGrace = (DateTime.UtcNow - _snifferStartedUtc) > TimeSpan.FromSeconds(30);
+
+            if (pastGrace && inbound + outbound == 0)
+            {
+                // Nothing at all crosses the socket: the row counters can never move.
+                SnifferChip.Text = "sniffer: no packets observed — NIC not delivering";
+                SnifferChip.Foreground = SnifferWarnTextBrush;
+                SnifferChipBorder.Background = SnifferWarnBgBrush;
+            }
+            else if (pastGrace && inbound == 0)
+            {
+                // One-way: outbound only — TX rows move, RX never can.
+                SnifferChip.Text = "sniffer: replies not observed — TX rows only";
+                SnifferChip.Foreground = SnifferWarnTextBrush;
+                SnifferChipBorder.Background = SnifferWarnBgBrush;
+            }
+            else
+            {
+                SnifferChip.Text = $"sniffer: {mode} · {inbound:N0} in / {outbound:N0} out";
+                SnifferChip.Foreground = (System.Windows.Media.Brush)FindResource("AccentBlueBrush");
+                SnifferChipBorder.Background = (System.Windows.Media.Brush)FindResource("BadgeBlueBg");
+            }
+
+            SnifferChipBorder.Visibility = Visibility.Visible;
+        }
+
         /// <summary>
         /// Stamps scheduled-task attribution (task path + user) onto taskhostw
         /// rows once the event logs have caught up with the launch.
@@ -783,6 +851,7 @@ namespace AutoCommand.Views
                 // install, repair and error states
                 MonitorStatusText.Text = "";
                 _isMonitoring = true;
+                _snifferStartedUtc = DateTime.UtcNow;
 
                 // Baseline: connections opened before Start never fire a
                 // Sysmon ID 3 (svchost's boot-time WNS channel and other
@@ -799,6 +868,7 @@ namespace AutoCommand.Views
                 ToggleMonitorBtn.Content = "Start Monitor";
                 MonitorStatusText.Text = "Monitor is stopped.";
                 _isMonitoring = false;
+                UpdateSnifferChip(); // collapse immediately — no stale chip for up to one timer period
             }
         }
 

@@ -17,6 +17,47 @@ run release.ps1. Format contract (the scripts parse this file):
   GitHub verbatim. Bodies keep the markdown the release page used to
   render; only this file's own layout is plain text.
 ================================================================================
+v2026.11.30 (2026-11-30)
+================================================================================
+
+# v2026.11.30 — the monitor's sniffer comes alive
+
+**Process Monitor TX/RX counters sat at zero forever on machines whose NIC
+ignores promiscuous mode: the sniffer asked for `SIO_RCVALL_ON`, the flavor
+that silently delivers nothing there, so every row lived on its Sysmon events
+while its packet columns read a permanent 0/0. The monitor now asks for the
+same flavor the Traffic Peek capture already proved out — `RCVALL_IPLEVEL`
+first, `RCVALL_ON` as the fallback — and a toolbar chip makes the sniffer's
+own health visible, so a dead capture can never masquerade as "no replies
+came back".**
+
+## FIXED — counters always zero
+
+- `RawSocketSnifferService` requests `RCVALL_IPLEVEL` first (both directions
+  of the host's own traffic at the IP layer, no NIC promiscuous dependency)
+  and falls back to `RCVALL_ON` on stacks that reject it — the same order and
+  rationale `TcpStreamCaptureService` shipped with. This is the capture-side
+  lesson carried to the monitor at last: a zero must read as *not observed*,
+  not *nothing came back*.
+- Loopback rows stay at zero by design — loopback traffic never crosses the
+  NIC, so no receive-all socket can see it. The chip's tooltip says so.
+
+## NEW — sniffer liveness chip
+
+- The sniffer now tallies every packet it observes — inbound vs outbound,
+  independent of row matching — and reports which RCVALL flavor went live.
+  The Process Monitor toolbar shows a chip on the 10-second tick:
+  `sniffer: ip-level · 1,204 in / 3,911 out`.
+- Honesty states, past a 30-second grace: "no packets observed — NIC not
+  delivering" (the row counters can never move) and "replies not observed —
+  TX rows only" (RX never can) render in the warning color, mirroring the
+  Traffic Peek one-way banner. While monitoring is off or the bind task has
+  not chosen a flavor, the chip stays hidden.
+- The tallies reset on each Start, survive regardless of whether any row
+  matches, and need no elevation state beyond the raw socket itself — the
+  same members, named the same, as `TcpStreamCaptureService`.
+
+================================================================================
 v2026.11.18.9 (2026-11-19)
 ================================================================================
 

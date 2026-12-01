@@ -11,6 +11,13 @@
 //   • `event Action<string> OnError` is a DelegateEvent publishing the
 //     same Action<string> delegate type — C# `svc.OnError += msg => ...`
 //     compiles unchanged.
+//   • SIO_RCVALL flavor: the C# original set RCVALL_ON only. The sniffer now
+//     tries RCVALL_IPLEVEL first and falls back to RCVALL_ON — the same
+//     order and rationale as TcpStreamCaptureService (Capture.fs). On NICs
+//     that ignore promiscuous mode, RCVALL_ON silently delivers nothing, so
+//     every Tx/Rx counter stayed pinned at zero while the rows themselves
+//     stayed alive on Sysmon events; IPLEVEL sees both directions of the
+//     host's own traffic without depending on promiscuous support.
 
 namespace AutoCommand.Engines.Watch
 
@@ -35,12 +42,37 @@ type RawSocketSnifferService(trackedIps: ConcurrentDictionary<string, SvchostMon
     let mutable mainSocket: Socket = null // IPv4 capture — the primary path
     let mutable v6Socket: Socket = null // IPv6 capture — best-effort companion
 
+    // Direction visibility for the whole monitoring session — the same
+    // capture-honesty lesson TcpStreamCaptureService learned: a sniffer that
+    // receives nothing must be distinguishable from "no replies came back",
+    // so the packets it CAN see are tallied (inbound vs outbound,
+    // independent of row matching) and the live SIO_RCVALL flavor is
+    // reported; the svchost tab's liveness chip reads all three.
+    let mutable boundLocalIp: IPAddress = null // the v4 socket's bound address
+    let mutable boundV6LocalIp: IPAddress = null // the v6 socket's bound address
+    let mutable captureMode = "off"
+    let mutable inboundPackets = 0L
+    let mutable outboundPackets = 0L
+
     /// <summary>Background capture failure surfaced to the view.</summary>
     [<CLIEvent>]
     member _.OnError = onError.Publish
 
+    /// <summary>Packets whose source was one of the bound local addresses (sent by this PC).</summary>
+    member _.OutboundPackets: int64 = Interlocked.Read &outboundPackets
+
+    /// <summary>Packets whose source was anything else (replies and other inbound).</summary>
+    member _.InboundPackets: int64 = Interlocked.Read &inboundPackets
+
+    /// <summary>"ip-level" · "on" · "off" — which SIO_RCVALL flavor is live.</summary>
+    member _.CaptureMode: string = captureMode
+
     member _.Start() : unit =
         cts <- new CancellationTokenSource()
+
+        // A fresh session starts its tallies at zero (Stop+Start re-runs this).
+        Interlocked.Exchange(&inboundPackets, 0L) |> ignore
+        Interlocked.Exchange(&outboundPackets, 0L) |> ignore
 
         Task.Run(
             Action(fun () ->
@@ -53,7 +85,12 @@ type RawSocketSnifferService(trackedIps: ConcurrentDictionary<string, SvchostMon
                         if isNull localIp then
                             onError.Trigger [| box "Could not determine local IP address for raw socket binding." |]
                         else
-                            mainSocket <- RawSocketSnifferService.CreateReceiveAllSocket(AddressFamily.InterNetwork, localIp)
+                            let socket, mode =
+                                RawSocketSnifferService.CreateReceiveAllSocket(AddressFamily.InterNetwork, localIp)
+
+                            mainSocket <- socket
+                            boundLocalIp <- localIp
+                            captureMode <- mode
                             this.ReceiveLoop(mainSocket, this.ParseIpv4Packet)
                     with
                     | :? SocketException as ex when ex.SocketErrorCode = SocketError.AccessDenied ->
@@ -80,7 +117,12 @@ type RawSocketSnifferService(trackedIps: ConcurrentDictionary<string, SvchostMon
                             | null -> IPAddress.IPv6Any
                             | ip -> ip
 
-                        v6Socket <- RawSocketSnifferService.CreateReceiveAllSocket(AddressFamily.InterNetworkV6, localIp)
+                        let socket, mode =
+                            RawSocketSnifferService.CreateReceiveAllSocket(AddressFamily.InterNetworkV6, localIp)
+
+                        v6Socket <- socket
+                        boundV6LocalIp <- localIp
+                        captureMode <- mode
                         this.ReceiveLoop(v6Socket, this.ParseIpv6Packet)
                     with _ -> ()
                 finally
@@ -96,9 +138,10 @@ type RawSocketSnifferService(trackedIps: ConcurrentDictionary<string, SvchostMon
 
     /// <summary>
     /// Creates a raw socket bound to the given local address with SIO_RCVALL
-    /// enabled.
+    /// enabled. Returns the socket plus which flavor went live — "ip-level"
+    /// (RCVALL_IPLEVEL) or "on" (RCVALL_ON) — for the liveness chip.
     /// </summary>
-    static member private CreateReceiveAllSocket(family: AddressFamily, localIp: IPAddress) : Socket =
+    static member private CreateReceiveAllSocket(family: AddressFamily, localIp: IPAddress) : Socket * string =
         let v4 = family = AddressFamily.InterNetwork
 
         let socket =
@@ -112,11 +155,22 @@ type RawSocketSnifferService(trackedIps: ConcurrentDictionary<string, SvchostMon
             true
         )
 
-        // RCVALL_ON
-        let inValue: byte[] = [| 1uy; 0uy; 0uy; 0uy |]
+        // RCVALL_IPLEVEL first, RCVALL_ON as the fallback — same order and
+        // rationale as TcpStreamCaptureService: RCVALL_ON leans on the NIC
+        // honoring promiscuous mode, and hardware that ignores it silently
+        // yields a dead or outbound-only socket (pinned-at-zero counters).
+        // IPLEVEL covers both directions of the host's own traffic without
+        // promiscuous support.
+        let ipLevel: byte[] = [| 3uy; 0uy; 0uy; 0uy |]
+        let rcvallOn: byte[] = [| 1uy; 0uy; 0uy; 0uy |]
         let outValue: byte[] = [| 0uy; 0uy; 0uy; 0uy |]
-        socket.IOControl(IOControlCode.ReceiveAll, inValue, outValue) |> ignore
-        socket
+
+        (try
+             socket.IOControl(IOControlCode.ReceiveAll, ipLevel, outValue) |> ignore
+             socket, "ip-level"
+         with :? SocketException ->
+             socket.IOControl(IOControlCode.ReceiveAll, rcvallOn, outValue) |> ignore
+             socket, "on")
 
     member private _.ReceiveLoop(socket: Socket, parsePacket: byte[] * int -> unit) : unit =
         let buffer: byte[] = Array.zeroCreate 65535
@@ -186,6 +240,17 @@ type RawSocketSnifferService(trackedIps: ConcurrentDictionary<string, SvchostMon
     /// endpoints.
     /// </summary>
     member private _.AttributePacket(source: IPAddress, destination: IPAddress, length: int) : unit =
+        // Direction tally first — independent of the tracked-IP matches
+        // below, so a sniffer that sees traffic but matches no row still
+        // reports honestly (the chip shows in/out even at a 0/0 grid).
+        if
+            (not (isNull boundLocalIp) && source.Equals(boundLocalIp))
+            || (not (isNull boundV6LocalIp) && source.Equals(boundV6LocalIp))
+        then
+            Interlocked.Increment(&outboundPackets) |> ignore
+        else
+            Interlocked.Increment(&inboundPackets) |> ignore
+
         // Remote IP as source = reply traffic (receive)
         let mutable srcItem = Unchecked.defaultof<SvchostMonitorItem>
 
