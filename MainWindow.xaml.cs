@@ -231,6 +231,11 @@ namespace AutoCommand
         {
             InitializeComponent();
 
+            // panic lease: pick up one that lapsed while the app was closed
+            // (re-arm immediately), then keep the live countdown honest
+            Helpers.PanicLease.Expired += OnPanicLeaseExpired;
+            Helpers.PanicLease.StartWatching();
+
             // persisted pane state applies BEFORE layout so a folded pane
             // never flashes open on launch
             try
@@ -479,92 +484,52 @@ namespace AutoCommand
         // ── Emergency internet restore (panic button) ───────────────────────
         //
         // The #1 self-inflicted outage from Process Monitor blocking is blocking
-        // svchost/DNS or a Microsoft endpoint. This disables every AutoCommand-
-        // created block rule in one click — reversible, nothing deleted.
+        // svchost/DNS or a Microsoft endpoint. The panic view owns the whole
+        // recovery now: one giant LEASED button (blocks pause for 10 minutes
+        // and re-arm themselves — Helpers/PanicLease.cs), plus the live
+        // "is it even us?" ladder. The old MessageBox flow is gone: prose
+        // never de-escalated a panic.
 
-        private async void RestoreInternetBtn_Click(object sender, RoutedEventArgs e)
+        private void RestoreInternetBtn_Click(object sender, RoutedEventArgs e)
         {
-            var confirm = MessageBox.Show(
-                "Restore internet access?\n\n" +
-                "This DISABLES every firewall block rule AutoCommand created (IP and process\n" +
-                "blocks — including legacy ones). Nothing is deleted; re-enable all of them\n" +
-                "from Process Monitor → Blocked → Manage all.\n\n" +
-                "If this does not restore connectivity, the block came from another tool\n" +
-                "or a proxy/VPN — this button only touches AutoCommand rules.",
-                "🚑 Restore Internet", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-            if (confirm != MessageBoxResult.Yes) return;
+            var panic = new PanicWindow { Owner = this };
+            panic.ShowDialog();
+        }
 
-            RestoreInternetBtn.IsEnabled = false;
+        /// <summary>Shared seam for fleet ops owned by other windows (the
+        /// panic view): refresh the Blocks tab and the monitor's block-state
+        /// markers after a snapshot toggle, so every surface shows the truth
+        /// immediately.</summary>
+        public async System.Threading.Tasks.Task RefreshBlocksAfterFleetOpAsync(
+            System.Collections.Generic.List<AutoCommand.Engines.Firewall.BlockedTarget> inventory)
+        {
+            var blocksRefresh = BlocksTab != null ? BlocksTab.RefreshIfLoadedAsync(inventory) : Task.CompletedTask;
+            var monitorRefresh = Views.SvchostMonitorView.Current != null
+                ? Views.SvchostMonitorView.Current.RefreshBlockStateIfLoadedAsync()
+                : Task.CompletedTask;
+            await blocksRefresh;
+            await monitorRefresh;
+        }
+
+        /// <summary>The panic lease re-arms itself — live tick here, or the
+        /// startup sweep finding one that lapsed while the app was closed.
+        /// Double re-arms are harmless (enabling enabled rules), so the
+        /// panic view and this handler never fight over who noticed first.</summary>
+        private async void OnPanicLeaseExpired()
+        {
             try
             {
-                var result = await FirewallService.Instance
-                    .SetAllBlocksEnabledSnapshotAsync(false, false, true, null);
-
-                // A stale DNS cache keeps sites dead even after the block is
-                // lifted — flush it automatically so recovery is one click.
-                // Pinned to System32 and run off the UI thread so a slow
-                // ipconfig can never freeze the window (the app runs
-                // elevated from a portable folder; a bare "ipconfig" would
-                // resolve through the app/CWD first — both user-writable).
-                string dnsNote;
-                try
-                {
-                    var flush = await Task.Run(() =>
-                    {
-                        var psi = new System.Diagnostics.ProcessStartInfo(
-                            System.IO.Path.Combine(
-                                Environment.GetFolderPath(Environment.SpecialFolder.System), "ipconfig.exe"),
-                            "/flushdns")
-                        {
-                            CreateNoWindow = true,
-                            UseShellExecute = false,
-                            RedirectStandardOutput = true
-                        };
-                        using var p = System.Diagnostics.Process.Start(psi);
-                        p.StandardOutput.ReadToEnd();
-                        if (!p.WaitForExit(5000))
-                        {
-                            // Timed out: kill the (elevated) child instead of
-                            // leaving it running while reporting failure.
-                            try { p.Kill(entireProcessTree: true); } catch { }
-                            p.WaitForExit();
-                            return -1;
-                        }
-                        return p.ExitCode;
-                    });
-                    dnsNote = flush == 0
-                        ? "The DNS cache was flushed automatically — no further steps needed."
-                        : $"ipconfig /flushdns did not complete cleanly (exit {flush}); run it manually if sites still fail.";
-                }
-                catch (Exception ex)
-                {
-                    dnsNote = $"Could not flush DNS automatically ({ex.Message}); run  ipconfig /flushdns  manually.";
-                }
-
-                // Fleet ops bypass SetStatuses by design — log the incident
-                // so the Blocks tab's audit digest can answer "when did all
-                // my blocks go off, and how far did it reach".
-                BlocksStore.LogFleet("fleet-disabled",
-                    $"{result.Changed}/{result.Matched} rule(s) disabled", "panic-button");
-                await Helpers.FirewallBaselineManager.ApplyToggleSnapshotAsync(result);
-                var blocksRefresh = BlocksTab != null ? BlocksTab.RefreshIfLoadedAsync(result.Inventory) : Task.CompletedTask;
-                var monitorRefresh = Views.SvchostMonitorView.Current != null
-                    ? Views.SvchostMonitorView.Current.RefreshBlockStateIfLoadedAsync()
-                    : Task.CompletedTask;
-
-                string extra = result.FirstError != null ? $"\nFirst error: {result.FirstError}" : "";
-                MessageBox.Show(
-                    $"Disabled {result.Changed} of {result.Matched} AutoCommand block rule(s).{extra}\n\n" +
-                    $"{dnsNote}\n\n" +
-                    "Restore options in Process Monitor → Blocked → Manage all:\n" +
-                    "  · 'Restore except Microsoft/Windows' — recommended: brings back your\n" +
-                    "    real blocks, leaves the breakage-causing ones (red rows) off\n" +
-                    "  · 'Re-enable all' — everything back on",
-                    "🚑 Restore Internet", MessageBoxButton.OK, MessageBoxImage.Information);
-                await blocksRefresh;
-                await monitorRefresh;
+                var res = await FirewallService.Instance.SetAllBlocksEnabledSnapshotAsync(true, false, true, null);
+                BlocksStore.LogFleet("fleet-enabled",
+                    $"{res.Changed}/{res.Matched} rule(s) re-armed as the panic lease ran out", "panic-lease");
+                await Helpers.FirewallBaselineManager.ApplyToggleSnapshotAsync(res);
+                await RefreshBlocksAfterFleetOpAsync(res.Inventory);
+                ThreatAlertText.Text = "The 10-minute panic lease ran out — every block rule is back on.";
             }
-            finally { RestoreInternetBtn.IsEnabled = true; }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[panic-lease] re-arm failed: {ex.Message}");
+            }
         }
     }
 }
