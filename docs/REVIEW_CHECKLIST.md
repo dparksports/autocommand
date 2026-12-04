@@ -1,9 +1,16 @@
 # Branch review checklist — `ux/plain-language-front-door`
 
-This branch was authored without a Windows build environment (WPF cannot
-compile off-Windows), so **every item below must be verified on a Windows
-box before merge**. Two commits: `47dbc74` (plain-language monitor +
-operator mode) and `1c70bd2` (PresenceView).
+> **Update:** the branch now cross-compiles clean on macOS
+> (`dotnet build -p:EnableWindowsTargeting=true` — app + Light shell, 0
+> warnings) and `tests/AnalystSelfTest` **runs and passes 24/24 on macOS**
+> (`dotnet run -p:EnableWindowsTargeting=true --project tests/AnalystSelfTest`).
+> The items below are the *runtime* passes that still need a real Windows
+> session: visuals, theming, engine behavior against a live firewall.
+
+Original scope: commit `47dbc74` (plain-language monitor + operator mode),
+`1c70bd2` (PresenceView), `ddb59d1` (panic stack), `01c8287` (held-asks
+ring), `8a4e56d` (case files), `1ebb06e` (verb closure), `c15ff35` (compile
+fix), analyst bucket (AnalystService + prompt asset + self-test).
 
 ## 1. Build gate
 
@@ -63,3 +70,17 @@ Watch for:
 - [ ] 🚑 Restore Internet reads larger/semi-bold in the status bar
 - [ ] Narrator (or Accessibility Insights) sees names on burger, Review,
       Restore Internet, and the presence root
+
+## 6. Analyst (Tier-2 briefings)
+
+- [ ] `tests/AnalystSelfTest` — already 24/24 on macOS; re-run on Windows
+      anyway (`dotnet run -p:EnableWindowsTargeting=true --project tests/AnalystSelfTest`)
+- [ ] With a real Z.ai key saved (Ask AutoCommand → settings): within ~6h
+      the presence hover card gains an "Analyst: …" line, tone-colored
+- [ ] Without a key: no analyst line, no errors — the local sentence stands
+- [ ] User override: edit `%LOCALAPPDATA%\AutoCommand\analyst-prompt.md` →
+      next briefing follows the amended rules (visible in the request)
+- [ ] Held ask in Light → main app presence shows the amber ring within a
+      refresh tick and "N apps waiting for your answer"
+- [ ] Panic lease: restore → countdown → auto re-arm; close the app
+      mid-lease → next launch re-arms immediately
