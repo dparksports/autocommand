@@ -1,0 +1,74 @@
+<UserControl x:Class="AutoCommand.Views.PresenceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Loaded="PresenceView_Loaded" Unloaded="PresenceView_Unloaded"
+             Background="{DynamicResource BackgroundBrush}"
+             Cursor="Hand"
+             AutomationProperties.Name="Presence — your machine's security posture. Hover for what was seen, click to look closer.">
+
+    <!-- ═══ The presence ═══
+         The analyst IS the interface: one breathing mark, one honest
+         sentence, one horizon line. Animation states only measured facts —
+         breath rate follows real traffic, ticks follow real events, and the
+         red sweep runs only on containment (it must stay rare to stay
+         meaningful). No feeds, no grids, no dashboard. Hover = the quiet
+         specifics; click = look closer. -->
+
+    <Grid MouseLeftButtonDown="Root_Click" x:Name="RootGrid">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ── the mark ── -->
+        <Grid Grid.Row="0" Width="140" Height="140" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <!-- breathing group: glow + core share one scale transform -->
+            <Grid x:Name="Breather" Width="140" Height="140" RenderTransformOrigin="0.5,0.5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Grid.RenderTransform>
+                    <ScaleTransform x:Name="BreathScale" ScaleX="1" ScaleY="1"/>
+                </Grid.RenderTransform>
+                <Ellipse x:Name="MarkGlow" Width="104" Height="104" Opacity="0.22"
+                         Fill="{DynamicResource AccentCyanBrush}"/>
+                <Ellipse x:Name="MarkCore" Width="38" Height="38"
+                         Fill="{DynamicResource AccentCyanBrush}"/>
+            </Grid>
+            <!-- waiting ring + orbiting dot: shown only while something is
+                 held and waiting for this user's decision -->
+            <Ellipse x:Name="WaitingRing" Width="72" Height="72" Opacity="0"
+                     Stroke="{DynamicResource AccentAmberBrush}" StrokeThickness="2"/>
+            <Grid x:Name="OrbitHost" Width="140" Height="140" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform>
+                    <RotateTransform x:Name="OrbitRotate" Angle="0"/>
+                </Grid.RenderTransform>
+                <Ellipse x:Name="OrbitDot" Width="7" Height="7" HorizontalAlignment="Center" VerticalAlignment="Top"
+                         Fill="{DynamicResource AccentAmberBrush}"/>
+            </Grid>
+        </Grid>
+
+        <!-- ── the posture sentence ── -->
+        <TextBlock Grid.Row="1" x:Name="PostureText" Text="Standing by."
+                   FontSize="20" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,6,0,2"
+                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+        <!-- ── the horizon: last hour, drawn live from the ledger/feed ── -->
+        <Border Grid.Row="2" Margin="56,16,56,0" Height="20">
+            <Canvas x:Name="HorizonCanvas" Height="20" ClipToBounds="True">
+                <!-- containment sweep: traverses once per act transition —
+                     deliberately rare, deliberately red -->
+                <Rectangle x:Name="SweepBar" Canvas.Left="0" Canvas.Top="2" Width="3" Height="16" Opacity="0"
+                           Fill="{DynamicResource AccentRedBrush}">
+                    <Rectangle.RenderTransform>
+                        <TranslateTransform x:Name="SweepTranslate" X="0"/>
+                    </Rectangle.RenderTransform>
+                </Rectangle>
+            </Canvas>
+        </Border>
+
+        <!-- ── the whisper: what the gestures are ── -->
+        <TextBlock Grid.Row="3" x:Name="HintText" Text="Hover for what I saw — click to look closer"
+                   FontSize="11" HorizontalAlignment="Center" Margin="0,10,0,18"
+                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+    </Grid>
+</UserControl>
