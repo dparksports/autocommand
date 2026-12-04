@@ -658,6 +658,11 @@ type SvchostMonitorItem() as this =
     /// Denied attempts seen for this row since it existed.
     member _.BlockedAttempts: int = blockedAttempts
 
+    /// UTC of the most recent denial on this row (MinValue = never) — the
+    /// presence view's horizon needs the *when*, not just the count, so red
+    /// ticks and the containment sweep land at the right minute.
+    member _.LastBlockHitUtc: DateTime = lastBlockHitUtc
+
     /// Column cell: the count, or a dash when nothing was ever denied.
     member this.BlockedAttemptsDisplay: string =
         if blockedAttempts > 0 then string blockedAttempts else "—"

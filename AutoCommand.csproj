@@ -103,10 +103,21 @@
          AppPaths.Configure points the data root at %PROGRAMDATA%\AutoCommand
          at startup so both faces share one desired-state store. -->
     <ProjectReference Include="ShieldsUp\ShieldsUp.Core\ShieldsUp.Core.csproj" />
+    <!-- Light's plain-language product core shared upward: VerdictChip ("what
+         IS this?") and friends are deliberately pure C# with no engine
+         references, so the main app's Process Monitor answers with the same
+         voice as the Light shell. Sources stay excluded from the app's
+         Compile glob (product\** above) — built through this reference only. -->
+    <ProjectReference Include="product\AutoCommand.Light.Core\AutoCommand.Light.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="app_icon.ico" />
+    <!-- The analyst's shipped rules of engagement (Tier-2 briefings):
+         reviewable in-repo, amendable by the user via
+         %LOCALAPPDATA%\AutoCommand\analyst-prompt.md, with an embedded
+         fallback in AnalystService. -->
+    <Content Include="Assets\analyst-prompt.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -204,6 +215,11 @@
     <Compile Remove="product\**" />
     <Compile Remove="shells\**" />
     <Compile Remove="tests\LightCoreSelfTest\**" />
+    <!-- Analyst self-test: the Tier-2 briefing pipeline (strict-parse
+         honesty contract, prompt resolution order) offline against a
+         loopback fake chat server with a temp briefing root — own Main(),
+         same glob reason as every other tests\ suite -->
+    <Compile Remove="tests\AnalystSelfTest\**" />
     <!-- ...and the same for the XAML glob: the WPF SDK globs **\*.xaml as
          Page items, so without this the app's _wpftmp designer pass tries
          to compile AutoCommand.Light's windows and views (its Click

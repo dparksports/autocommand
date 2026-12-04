@@ -6,8 +6,8 @@ namespace AutoCommand.Light
 {
     /// <summary>
     /// The question, in the platform's permission grammar. Three answers,
-    /// none of them tricks: Allow once (10 minutes), Always allow, Never.
-    /// Escape, closing, or 90 seconds of silence all mean Never — the
+    /// none of them tricks: Let it (10 minutes), Always let it, Block it.
+    /// Escape, closing, or 90 seconds of silence all mean Block it — the
     /// same safe default as the AI gates, because this dialog usually
     /// appears when nobody is sitting at the desk mentally.
     /// </summary>

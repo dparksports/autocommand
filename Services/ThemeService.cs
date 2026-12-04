@@ -56,6 +56,11 @@ namespace AutoCommand.Services
             ("BadgeRedBg",         "#3A1520", "#26D70015"),
             ("BadgeAmberBg",       "#3A2A14", "#26B26A00"),
             ("BadgeBlueBg",        "#1A4A8A", "#26007AFF"),
+            ("BadgeNeutralBg",     "#232A35", "#E8E8ED"),
+            // row-level danger tints — the monitor's high-TX pin and the
+            // fresh-denial flash (light: the accent red at ~15%/10%)
+            ("RowHighTxBg",        "#33E5534B", "#26D70015"),
+            ("RowDeniedFlashBg",   "#22E5534B", "#1AD70015"),
             // between TextPrimary and TextSecondary for 10-11 px captions
             ("MutedTextBrush",     "#B9C3D2", "#6E7681"),
         };

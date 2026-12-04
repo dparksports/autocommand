@@ -56,6 +56,13 @@
         <SolidColorBrush x:Key="BadgeRedBg" Color="#3A1520"/>
         <SolidColorBrush x:Key="BadgeAmberBg" Color="#3A2A14"/>
         <SolidColorBrush x:Key="BadgeBlueBg" Color="#1A4A8A"/>
+        <SolidColorBrush x:Key="BadgeNeutralBg" Color="#232A35"/>
+        <!-- row-level danger tints (swapped by ThemeService with the palettes):
+             the monitor's high-transmitter pin tint and fresh-denial flash —
+             replaces the hardcoded #33/#22E5534B hexes that never adapted
+             to the Light theme -->
+        <SolidColorBrush x:Key="RowHighTxBg" Color="#33E5534B"/>
+        <SolidColorBrush x:Key="RowDeniedFlashBg" Color="#22E5534B"/>
         <SolidColorBrush x:Key="MutedTextBrush" Color="#B9C3D2"/>
 
         <!-- Identity gradients: the Fluent blue scheme (values swapped per theme by ThemeService) -->
