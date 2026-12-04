@@ -1307,7 +1307,7 @@ namespace AutoCommand.Views
             if (pid <= 0)
             {
                 MessageBox.Show("The System/Idle process has no spawn chain to trace.",
-                    "PID Inquiry", MessageBoxButton.OK, MessageBoxImage.Information);
+                    "Process Trace", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             var win = new ProcessTraceWindow(
