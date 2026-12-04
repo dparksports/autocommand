@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -276,9 +278,39 @@ namespace AutoCommand.Views
         private void DigestTick()
         {
             MeasureNow();
+            MeasureHeld();
             DrawHorizon();
             UpdatePosture();
             RebuildHoverCard();
+        }
+
+        /// <summary>Held asks live in the Light shell's gate (its tickets
+        /// are in-memory, 90-second deadlines, user-driven ones exempt) —
+        /// LightGate writes a snapshot to light_tickets.json on every
+        /// mutation, and this is where the main app learns who is waiting.
+        /// The ring is cosmetic: a missing or corrupt file reads as zero,
+        /// never as a claim.</summary>
+        private void MeasureHeld()
+        {
+            _held = 0;
+            try
+            {
+                var path = System.IO.Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "AutoCommand", "light_tickets.json");
+                if (!File.Exists(path)) return;
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                var nowUtc = DateTime.UtcNow;
+                foreach (var t in doc.RootElement.EnumerateArray())
+                {
+                    if (t.TryGetProperty("expiresUtc", out var e) &&
+                        DateTime.TryParse(e.GetString(), null,
+                            System.Globalization.DateTimeStyles.RoundtripKind, out var exp) &&
+                        exp.ToUniversalTime() > nowUtc)
+                        _held++;
+                }
+            }
+            catch { _held = 0; }
         }
 
         /// <summary>The posture is only ever a claim the data supports:
@@ -290,10 +322,21 @@ namespace AutoCommand.Views
                 text = "Contained — denied attempts right now.";
             else if (_deniedAttemptsHour > 0)
                 text = $"{_deniedAttemptsHour} denied attempt{(_deniedAttemptsHour == 1 ? "" : "s")} in the last hour — all held.";
+            else if (_held > 0)
+                text = $"{_held} app{(_held == 1 ? "" : "s")} waiting for your answer — ask AutoCommand Light.";
             else if (_live)
                 text = "All quiet. I'm watching.";
             else
                 text = "Standing by — start the monitor and I'll watch.";
+
+            // tone follows the words: red only for containment, amber for
+            // waiting/watching, calm text otherwise
+            if (_deniedRecent)
+                PostureText.SetResourceReference(TextBlock.ForegroundProperty, "AccentRedBrush");
+            else if (_deniedAttemptsHour > 0 || _held > 0)
+                PostureText.SetResourceReference(TextBlock.ForegroundProperty, "AccentAmberBrush");
+            else
+                PostureText.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
 
             PostureText.Text = text;
             RootGrid.SetValue(AutomationProperties.NameProperty,
@@ -319,9 +362,11 @@ namespace AutoCommand.Views
                 ? "Denied attempts are arriving right now — everything is held."
                 : _deniedAttemptsHour > 0
                     ? "Something kept trying to reach blocked places. Every attempt was stopped."
-                    : _live
-                        ? "Nothing tried to leave."
-                        : "The monitor isn't running, so I can't say what happened.";
+                    : _held > 0
+                        ? $"{_held} app{(_held == 1 ? " is" : "s are")} waiting for your answer — held until you decide."
+                        : _live
+                            ? "Nothing tried to leave."
+                            : "The monitor isn't running, so I can't say what happened.";
             panel.Children.Add(new TextBlock
             {
                 Text = sentence,
@@ -334,7 +379,7 @@ namespace AutoCommand.Views
 
             panel.Children.Add(new TextBlock
             {
-                Text = $"{_connHour} connections seen · {_deniedAttemptsHour} denied · {_rules} block rule{(_rules == 1 ? "" : "s")}",
+                Text = $"{_connHour} connections seen · {_held} waiting · {_deniedAttemptsHour} denied · {_rules} block rule{(_rules == 1 ? "" : "s")}",
                 FontSize = 11,
                 Foreground = (Brush)FindResource("TextSecondaryBrush"),
                 Margin = new Thickness(0, 0, 0, 8)
