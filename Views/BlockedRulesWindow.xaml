@@ -29,7 +29,7 @@
             <Button x:Name="DedupBtn" Content="🧹 Clean duplicates" Style="{StaticResource PrimaryButton}" Padding="10,2" Click="DedupBtn_Click" Margin="0,0,8,0"
                     ToolTip="Retires exact-duplicate rules (same name, same target) — inert residue of concurrent blocking. One rule per identity is kept with its provenance; blocking is unchanged and continuous. Legacy 4→2 mixes are the Consolidate button's job."/>
             <Button Content="⬇ Export CSV" Style="{StaticResource PrimaryButton}" Padding="10,2" Click="ExportBtn_Click" Margin="0,0,8,0"/>
-            <Button x:Name="ReenableBtn" Content="↩ Re-enable all (undo panic)" Style="{StaticResource PrimaryButton}" Padding="10,2" Click="ReenableBtn_Click" Margin="0,0,8,0"/>
+            <Button x:Name="ReenableBtn" Content="🚑 Restore internet (undo all blocks)" Style="{StaticResource PrimaryButton}" Padding="10,2" Click="ReenableBtn_Click" Margin="0,0,8,0"/>
             <Button x:Name="RestoreExceptRiskyBtn" Content="↩ Restore except Microsoft/Windows ⚠" Style="{StaticResource PrimaryButton}" Padding="10,2" Click="RestoreExceptRiskyBtn_Click" Margin="0,0,8,0"
                     ToolTip="Re-enables every block EXCEPT Microsoft/CDN and Windows-component targets — the ones that break internet, updates or notifications. Those stay disabled (red rows) until you decide."/>
             <Button x:Name="EnableLogBtn" Content="📋 Enable drop-logging (extra hit source)" Style="{StaticResource PrimaryButton}" Padding="10,2" Click="EnableLogBtn_Click" Margin="0,0,8,0"

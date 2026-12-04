@@ -24,15 +24,15 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button x:Name="OnceBtn" Style="{StaticResource QuietButton}" FontSize="13"
                         Margin="0,0,10,0" Click="OnceBtn_Click" ToolTip="The gate opens again in 10 minutes">
-                    Allow once
+                    Let it — 10 min
                 </Button>
                 <Button x:Name="NeverBtn" Style="{StaticResource QuietButton}" FontSize="13"
                         Margin="0,0,10,0" Click="NeverBtn_Click">
-                    Never
+                    Block it
                 </Button>
                 <Button x:Name="AlwaysBtn" Style="{StaticResource PrimaryButton}" FontSize="13"
                         Click="AlwaysBtn_Click">
-                    Always allow
+                    Always let it
                 </Button>
             </StackPanel>
 
