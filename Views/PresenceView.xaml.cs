@@ -11,6 +11,8 @@ using System.Windows.Media.Animation;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 
+using AutoCommand.Agent.Core.Analyst;
+using AutoCommand.Agent.Core.DirectChat;
 using AutoCommand.Contain.Core;
 using AutoCommand.Engines.Watch;
 
@@ -55,6 +57,14 @@ namespace AutoCommand.Views
 
         private readonly int[] _allowedByMinute = new int[60];
         private readonly int[] _deniedByMinute = new int[60];
+
+        // the Tier-2 analyst: fire-and-forget, never on the posture's
+        // critical path — the presence falls back to its local sentence on
+        // every failure path, visibly and immediately
+        private bool _analystInFlight;
+        private DateTime _lastAnalystAttempt = DateTime.MinValue;
+        private static readonly TimeSpan AnalystInterval = TimeSpan.FromHours(6);
+        private static readonly TimeSpan AnalystFailureBackoff = TimeSpan.FromMinutes(30);
 
         public PresenceView()
         {
@@ -284,6 +294,72 @@ namespace AutoCommand.Views
             DrawHorizon();
             UpdatePosture();
             RebuildHoverCard();
+            TryAnalystAsync();
+        }
+
+        /// <summary>The Tier-2 analyst pass: due when an API key exists, the
+        /// last briefing is stale, and no failure backoff is running. Facts
+        /// come from the same measured snapshot the posture reads — one
+        /// truth, never two. Fire-and-forget: the presence never waits on
+        /// the cloud, and a discarded response touches nothing the user
+        /// sees.</summary>
+        private async void TryAnalystAsync()
+        {
+            if (_analystInFlight) return;
+            if (!ChatStore.HasApiKey()) return;
+            var last = AnalystBriefingStore.Read();
+            if (last != null && DateTime.UtcNow - last.ComposedUtc < AnalystInterval) return;
+            if (DateTime.UtcNow - _lastAnalystAttempt < AnalystFailureBackoff) return;
+
+            _analystInFlight = true;
+            _lastAnalystAttempt = DateTime.UtcNow;
+            try
+            {
+                var settings = ChatStore.Load();
+                var facts = new System.Text.Json.Nodes.JsonObject
+                {
+                    ["asOfUtc"] = DateTime.UtcNow.ToString("O"),
+                    ["watchMinutes"] = 60,
+                    ["connectionsSeen"] = _connHour,
+                    ["deniedAttemptsLastHour"] = _deniedAttemptsHour,
+                    ["deniedWithinTwoMinutes"] = _deniedRecent,
+                    ["blockRules"] = _rules,
+                    ["heldAsks"] = _held,
+                    ["processesSeen"] = new System.Text.Json.Nodes.JsonArray(
+                        NamesSeenLastHour(8).Select(n => (System.Text.Json.Nodes.JsonNode)n).ToArray())
+                };
+                var (prompt, _) = AnalystService.LoadPrompt();
+                var result = await AnalystService.RunOnceAsync(facts, prompt,
+                    ChatStore.ResolveBaseUrl(settings), settings.Model,
+                    ChatStore.LoadApiKey());
+                AnalystBriefingStore.Write(result);
+                RebuildHoverCard();
+            }
+            catch (AnalystRejectedException ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[analyst] discarded: {ex.Message}");
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"[analyst] failed: {ex.Message}");
+            }
+            finally { _analystInFlight = false; }
+        }
+
+        /// <summary>Distinct process names seen talking in the window — the
+        /// only identities the facts carry, capped: the analyst summarizes
+        /// an hour, not a specimen collection.</summary>
+        private System.Collections.Generic.IEnumerable<string> NamesSeenLastHour(int cap)
+        {
+            var table = SvchostMonitorView.Current?.TrackedTable;
+            if (table == null) return Array.Empty<string>();
+            return table.Values
+                .Where(r => NormalizeAge(r.LastSeen).TotalHours < 1)
+                .Select(r => r.ProcessName)
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(cap)
+                .ToList();
         }
 
         /// <summary>Held asks live in the Light shell's gate (its tickets
@@ -378,6 +454,36 @@ namespace AutoCommand.Views
                 Foreground = (Brush)FindResource("TextPrimaryBrush"),
                 Margin = new Thickness(0, 0, 0, 6)
             });
+
+            // the analyst line, only when fresh — a stale briefing is
+            // history, not posture; tone colors it by the same three words
+            var briefing = AnalystBriefingStore.Read();
+            if (AnalystBriefingStore.IsFresh(briefing))
+            {
+                var toneBrush = briefing.Tone == "act" ? "AccentRedBrush"
+                    : briefing.Tone == "watch" ? "AccentAmberBrush"
+                    : "AccentGreenBrush";
+                panel.Children.Add(new TextBlock
+                {
+                    Text = $"Analyst: {briefing.Headline}",
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 12,
+                    FontWeight = FontWeights.SemiBold,
+                    MaxWidth = 300,
+                    Foreground = (Brush)FindResource(toneBrush),
+                    Margin = new Thickness(0, 0, 0, 4)
+                });
+                foreach (var line in briefing.Lines.Take(2))
+                    panel.Children.Add(new TextBlock
+                    {
+                        Text = "· " + line,
+                        TextWrapping = TextWrapping.Wrap,
+                        FontSize = 11,
+                        MaxWidth = 300,
+                        Foreground = (Brush)FindResource("TextSecondaryBrush"),
+                        Margin = new Thickness(0, 0, 0, 3)
+                    });
+            }
 
             panel.Children.Add(new TextBlock
             {
