@@ -56,6 +56,12 @@ namespace AutoCommand
             IsPaneCollapsed = !IsPaneCollapsed;
         }
 
+        /// <summary>"Look closer" from the presence: land on the live feed —
+        /// the nearest surface to the day's detail until the full day
+        /// narration exists.</summary>
+        private void PresenceTab_SeeMore()
+            => MainTabControl.SelectedItem = ProcessMonitorNavItem;
+
         // ── the monitor tab's two panes: the list and the rain ───────────
         // The Matrix rain lives beside the Process Monitor grid (one glance
         // apart, same live table) instead of its own tab. The rail between
