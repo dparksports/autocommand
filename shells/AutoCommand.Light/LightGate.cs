@@ -63,6 +63,36 @@ namespace AutoCommand.Light
         private static void FireChanged()
         {
             try { Changed?.Invoke(); } catch { /* a listener must not break the gate */ }
+            WriteTicketSnapshot();
+        }
+
+        /// <summary>The shared ticket file: the Advanced app's presence view
+        /// reads this to light its waiting ring — Light owns the gate, so
+        /// the ask lives HERE, but the posture lives in both shells. A fixed
+        /// location beside the other shared prefs (tx_threshold.txt et al.)
+        /// keeps the contract boring. Best-effort snapshot: the ring is
+        /// cosmetic; the gate is the law.</summary>
+        private static void WriteTicketSnapshot()
+        {
+            try
+            {
+                Core.AskTicket[] tickets;
+                lock (_tickets) { tickets = _tickets.ToArray(); }
+                var doc = tickets.Select(t => new
+                {
+                    key = t.Key,
+                    display = t.DisplayName,
+                    imagePath = t.ImagePath,
+                    raisedUtc = t.RaisedUtc,
+                    expiresUtc = t.DeadlineUtc,
+                });
+                var path = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "AutoCommand", "light_tickets.json");
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(doc));
+            }
+            catch { /* a snapshot file must never break the gate */ }
         }
 
         public static void Initialize()
