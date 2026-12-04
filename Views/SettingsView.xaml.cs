@@ -67,6 +67,14 @@ namespace AutoCommand.Views
             ShowMatrixRainCheck.Checked += ShowMatrixRainCheck_Changed;
             ShowMatrixRainCheck.Unchecked += ShowMatrixRainCheck_Changed;
 
+            // Load operator mode (the destructive/plumbing-tool gate) — same
+            // detach/set/attach dance so the programmatic write doesn't re-fire
+            OperatorModeCheck.Checked -= OperatorModeCheck_Changed;
+            OperatorModeCheck.Unchecked -= OperatorModeCheck_Changed;
+            OperatorModeCheck.IsChecked = Helpers.OperatorMode.Enabled;
+            OperatorModeCheck.Checked += OperatorModeCheck_Changed;
+            OperatorModeCheck.Unchecked += OperatorModeCheck_Changed;
+
             // Protected-surface verdicts (SSTP / kernel debug): render now and
             // stay live on every enforcement sweep while this view is open.
             SecurityEnforcer.VerdictsUpdated -= OnVerdictsUpdated;
@@ -285,6 +293,13 @@ namespace AutoCommand.Views
             var mainWin = Window.GetWindow(this) as MainWindow ?? Application.Current?.MainWindow as MainWindow;
             mainWin?.SetMatrixRainEnabled(ShowMatrixRainCheck.IsChecked == true);
         }
+
+        /// <summary>Operator mode is the single gate behind the destructive /
+        /// plumbing-grade tools across every view (Helpers/OperatorMode.cs).
+        /// Persisted there; open views re-apply their visibilities live via
+        /// the Changed event, so no restart is needed.</summary>
+        private void OperatorModeCheck_Changed(object sender, RoutedEventArgs e)
+            => Helpers.OperatorMode.Set(OperatorModeCheck.IsChecked == true);
 
         // ── instrumentation calibration ──────────────────────────────────
 

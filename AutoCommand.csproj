@@ -103,6 +103,12 @@
          AppPaths.Configure points the data root at %PROGRAMDATA%\AutoCommand
          at startup so both faces share one desired-state store. -->
     <ProjectReference Include="ShieldsUp\ShieldsUp.Core\ShieldsUp.Core.csproj" />
+    <!-- Light's plain-language product core shared upward: VerdictChip ("what
+         IS this?") and friends are deliberately pure C# with no engine
+         references, so the main app's Process Monitor answers with the same
+         voice as the Light shell. Sources stay excluded from the app's
+         Compile glob (product\** above) — built through this reference only. -->
+    <ProjectReference Include="product\AutoCommand.Light.Core\AutoCommand.Light.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

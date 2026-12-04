@@ -84,6 +84,13 @@ namespace AutoCommand.Views
         private const string LegacyTxThresholdPath = "tx_threshold.txt";
         private bool _loadingThreshold = true;
 
+        // Advanced packet-counter columns (Tx/Rx): collapsed by default so the
+        // grid reads as a story (what / where / when); the header's toggle
+        // re-opens them. Same best-effort persistence as the TX threshold.
+        private static readonly string _advColumnsPath = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "AutoCommand", "advanced_columns.txt");
+
         // Scheduled-task attribution for taskhostw rows (who/what/why launched)
         private readonly TaskAttributionService _taskAttribution = new();
 
@@ -208,6 +215,15 @@ namespace AutoCommand.Views
             RefreshBlockedUi();
             RefreshConfirmPrefsUi();
             LoadTxThreshold();
+
+            // Restore the advanced-columns choice, then apply the operator
+            // gate (Kill process / Force Save CSV / USN deep scan stay hidden
+            // from novices) — and follow live flips from Settings.
+            bool advCols = false;
+            try { advCols = File.ReadAllText(_advColumnsPath).Trim() == "1"; } catch { /* first run — collapsed */ }
+            AdvColumnsBtn.IsChecked = advCols;   // fires AdvColumnsBtn_Changed → applies
+            ApplyOperatorMode();
+            Helpers.OperatorMode.Changed += ApplyOperatorMode;
 
             // Mark rows whose IP/process already has firewall rules (includes
             // blocks created outside this monitor — the rules are the truth)
@@ -472,6 +488,61 @@ namespace AutoCommand.Views
             TxThresholdBox.Text = (_txThreshold / unit).ToString();
             UpdateHighTxChip();
             _loadingThreshold = false;
+        }
+
+        private void AdvColumnsBtn_Changed(object sender, RoutedEventArgs e)
+        {
+            bool show = AdvColumnsBtn.IsChecked == true;
+            ApplyAdvancedColumns(show);
+            try
+            {
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(_advColumnsPath));
+                File.WriteAllText(_advColumnsPath, show ? "1" : "0");
+            }
+            catch { /* best-effort persistence — the live columns still apply */ }
+        }
+
+        /// <summary>Packet-counter columns collapse so the visible grid tells
+        /// the plain-language story (what / where / when); operators reopen
+        /// them with the header toggle. Fires from the toggle and at load.</summary>
+        private void ApplyAdvancedColumns(bool show)
+        {
+            var vis = show ? Visibility.Visible : Visibility.Collapsed;
+            AdvTxPktsCol.Visibility = vis;
+            AdvTxBytesCol.Visibility = vis;
+            AdvRxPktsCol.Visibility = vis;
+            AdvRxBytesCol.Visibility = vis;
+        }
+
+        /// <summary>Operator gate (Helpers/OperatorMode.cs): the plumbing-grade
+        /// tools — Force Save CSV, the USN deep scan, Kill process — stay a
+        /// Settings-toggle away for operators, invisible to everyone else.
+        /// Nothing is removed, only hidden; the block actions stay visible.</summary>
+        private void ApplyOperatorMode()
+        {
+            bool op = Helpers.OperatorMode.Enabled;
+            var vis = op ? Visibility.Visible : Visibility.Collapsed;
+            SaveCsvBtn.Visibility = vis;
+            DeepScanBtn.Visibility = vis;
+            KillProcessMenuItem.Visibility = vis;
+        }
+
+        /// <summary>Red is reserved for danger: a zero badge is neutral gray;
+        /// the moment a counter is non-zero it goes red. Keeps the alarm
+        /// signal honest — a red "Ignored: 0" is not an alarm.
+        /// SetResourceReference keeps the brushes theme-swappable live.</summary>
+        private static void SetBadgeHeat(System.Windows.Controls.Button badge, int count)
+        {
+            if (count > 0)
+            {
+                badge.Background = (System.Windows.Media.Brush)badge.FindResource("BadgeRedBg");
+                badge.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "AccentRedBrush");
+            }
+            else
+            {
+                badge.Background = (System.Windows.Media.Brush)badge.FindResource("BadgeNeutralBg");
+                badge.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextSecondaryBrush");
+            }
         }
 
         private void TxThreshold_Changed(object sender, RoutedEventArgs e)
@@ -1088,6 +1159,7 @@ namespace AutoCommand.Views
         {
             var ignored = _sysmonService.IgnoredProcesses;
             IgnoredListBtn.Content = $"Ignored: {ignored.Count}";
+            SetBadgeHeat(IgnoredListBtn, ignored.Count);
             IgnoredListBox.ItemsSource = ignored
                 .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
                 .Select(n => new IgnoreItem(n, IgnoreProvenance(n)))
@@ -2642,6 +2714,7 @@ namespace AutoCommand.Views
         {
             var records = BlocksStore.Records;
             BlockedListBtn.Content = $"Blocked: {records.Count}";
+            SetBadgeHeat(BlockedListBtn, records.Count);
             if (forceList || BlockedListPopup.IsOpen)
             {
                 BlockedListBox.ItemsSource = records

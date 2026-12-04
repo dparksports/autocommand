@@ -50,7 +50,8 @@
             <!-- hamburger: collapses the sidebar to icons-only and back -->
             <TabItem x:Name="NavPaneToggleItem" Focusable="False"
                      PreviewMouseLeftButtonDown="NavPaneToggleItem_PreviewMouseLeftButtonDown"
-                     ToolTip="Show / hide menu labels">
+                     ToolTip="Show / hide menu labels"
+                     AutomationProperties.Name="Collapse or expand the navigation pane">
                 <TabItem.Header>
                     <TextBlock Text="☰" FontSize="16" FontWeight="Bold" Margin="4,0,0,0"
                                Foreground="{DynamicResource TextSecondaryBrush}"/>
@@ -213,11 +214,16 @@
                     <TextBlock x:Name="ThreatAlertText" Text=""
                                Foreground="{DynamicResource AccentAmberBrush}" FontSize="11" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     <Button x:Name="ReviewAlertBtn" Content="Review"
-                            Style="{StaticResource PrimaryButton}" Padding="8,2" FontSize="10" Margin="8,0,0,0"
-                            Visibility="Collapsed" Click="ReviewAlertBtn_Click"/>
+                            Style="{StaticResource PrimaryButton}" Padding="8,2" FontSize="11" Margin="8,0,0,0"
+                            Visibility="Collapsed" Click="ReviewAlertBtn_Click"
+                            AutomationProperties.Name="Review the current threat alert"/>
+                    <!-- The panic button is a promise, not plumbing: readable
+                         type, real padding — it must be findable in the moment
+                         someone's internet breaks, not discoverable on hover. -->
                     <Button x:Name="RestoreInternetBtn" Content="🚑 Restore Internet"
-                            Style="{StaticResource PrimaryButton}" Padding="8,2" FontSize="10" Margin="8,0,0,0"
+                            Style="{StaticResource PrimaryButton}" Padding="14,5" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,0"
                             ToolTip="Blocked something and lost connectivity? Disables ALL AutoCommand-created firewall block rules at once. Fully reversible — nothing is deleted."
+                            AutomationProperties.Name="Restore Internet — disables every AutoCommand firewall block rule at once, nothing is deleted"
                             Click="RestoreInternetBtn_Click"/>
                 </StackPanel>
 

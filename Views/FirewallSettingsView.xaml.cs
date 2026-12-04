@@ -27,8 +27,21 @@ namespace AutoCommand.Views
 
         private async void UserControl_Loaded(object sender, RoutedEventArgs e)
         {
+            ApplyOperatorMode();
             await LoadRules();
             await UpdateBaselineStatusAsync();
+        }
+
+        /// <summary>Operator gate (Helpers/OperatorMode.cs): baseline capture,
+        /// legacy-rule renames and the enforcement pause are plumbing-grade
+        /// moves — hidden from novices, one Settings toggle away for
+        /// operators. Nothing is removed, only hidden.</summary>
+        private void ApplyOperatorMode()
+        {
+            var vis = Helpers.OperatorMode.Enabled ? Visibility.Visible : Visibility.Collapsed;
+            RebaselineBtn.Visibility = vis;
+            RenameLegacyBtn.Visibility = vis;
+            PauseEnforcementBtn.Visibility = vis;
         }
 
         private async void RefreshBtn_Click(object sender, RoutedEventArgs e)
