@@ -380,7 +380,7 @@ namespace AutoCommand.Contain.Core
 
         /// <summary>Plain-English headline: the one line a returning user
         /// actually wants to read.</summary>
-        private static string Summarize(BlockTrace t)
+        public static string Summarize(BlockTrace t)
         {
             string when = t.CreatedUtc.HasValue
                 ? t.CreatedUtc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
