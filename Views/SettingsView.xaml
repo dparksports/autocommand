@@ -52,6 +52,8 @@
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
                         <TextBlock Text="Appearance" Style="{StaticResource SectionHeader}"/>
@@ -75,6 +77,16 @@
                         </StackPanel>
 
                         <TextBlock Grid.Row="4" Text="Displays the live Matrix rain animation alongside the Process Monitor grid (one column per PID, red for blocked processes). Uncheck to hide the animation pane and divider rail completely — zero rendering or background feed overhead."
+                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
+
+                        <StackPanel Grid.Row="5" Orientation="Horizontal" Margin="0,14,0,6">
+                            <CheckBox x:Name="OperatorModeCheck"
+                                      Content="Operator mode — show advanced and destructive tools"
+                                      Checked="OperatorModeCheck_Changed"
+                                      Unchecked="OperatorModeCheck_Changed"/>
+                        </StackPanel>
+
+                        <TextBlock Grid.Row="6" Text="Off (default): the app shows its plain-language face — what each program is, where it connects, block with one click. On: also reveals the plumbing-grade tools — Kill process, Force Save CSV, USN deep scan, rule consolidation, bulk pause/restore, re-baseline — exactly where they used to live. Nothing is ever removed, only hidden; every hidden action stays one toggle away."
                                    Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" TextWrapping="Wrap"/>
                     </Grid>
                 </Border>
@@ -149,7 +161,7 @@
                             </StackPanel>
                             <TextBlock x:Name="AllowListStatusText" FontSize="11" TextWrapping="Wrap"
                                        MaxWidth="560" Margin="0,5,0,0" Visibility="Collapsed"
-                                       Foreground="#E5A50A"
+                                       Foreground="{DynamicResource AccentAmberBrush}"
                                        Text=""/>
                         </StackPanel>
 

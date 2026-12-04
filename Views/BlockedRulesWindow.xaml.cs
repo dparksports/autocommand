@@ -68,6 +68,13 @@ namespace AutoCommand.Views
         {
             InitializeComponent();
             WindowPlacement.ConstrainToMonitor(this);   // must fit an 800×600 screen
+            // Operator gate (Helpers/OperatorMode.cs): the bulk/forensic
+            // plumbing (consolidate, dedupe, RDAP-verify, mass restores,
+            // drop-logging) stays visible to operators, hidden from novices —
+            // including live flips while the window is open.
+            ApplyOperatorMode();
+            Helpers.OperatorMode.Changed += ApplyOperatorMode;
+            Closed += (_, _) => Helpers.OperatorMode.Changed -= ApplyOperatorMode;
             var view = (ListCollectionView)CollectionViewSource.GetDefaultView(_rows);
             view.GroupDescriptions.Add(new PropertyGroupDescription("Class"));
             RulesGrid.ItemsSource = view;
@@ -119,6 +126,22 @@ namespace AutoCommand.Views
                     StatusText.Text = $"load failed: {ex.Message}";
                 }
             };
+        }
+
+        /// <summary>Operator gate (Helpers/OperatorMode.cs): hide the bulk and
+        /// forensic plumbing from the novice view — every one of these acts on
+        /// MANY rules at once or reads raw system journals. The per-rule
+        /// actions in the grid stay for everyone; nothing is removed.</summary>
+        private void ApplyOperatorMode()
+        {
+            var vis = Helpers.OperatorMode.Enabled ? Visibility.Visible : Visibility.Collapsed;
+            UnblockMsBtn.Visibility = vis;
+            ConsolidateBtn.Visibility = vis;
+            DedupBtn.Visibility = vis;
+            ReenableBtn.Visibility = vis;
+            RestoreExceptRiskyBtn.Visibility = vis;
+            EnableLogBtn.Visibility = vis;
+            RdapBtn.Visibility = vis;
         }
 
         private async Task ReloadAsync(System.Collections.Generic.List<BlockedTarget> preloadedInventory = null)
