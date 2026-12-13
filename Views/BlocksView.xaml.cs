@@ -2368,6 +2368,17 @@ namespace AutoCommand.Views
             await ReloadAsync();
         }
 
+        private void ShareBlocklistBtn_Click(object sender, RoutedEventArgs e)
+        {
+            var win = new ShareBlocklistWindow { Owner = Window.GetWindow(this) };
+            win.ShowDialog();
+            if (win.DidImport)
+            {
+                NotifyMonitorIfVisible();
+                _ = ReloadAsync();
+            }
+        }
+
         private void DomainBlocksBtn_Click(object sender, RoutedEventArgs e)
         {
             var win = new DomainBlocksWindow { Owner = Window.GetWindow(this) };

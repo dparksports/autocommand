@@ -146,7 +146,7 @@ namespace AutoCommand.Contain.Core
 
         // ── cache ─────────────────────────────────────────────────────────
 
-        private async Task RefreshCacheAsync()
+        internal async Task RefreshCacheAsync()
         {
             try
             {

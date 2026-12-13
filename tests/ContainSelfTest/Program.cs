@@ -1359,6 +1359,197 @@ finally
     }
 }
 
+// ── 19. Shareable blocklist (privacy-scrubbed export, safe import, apply) ──
+Console.WriteLine("\n== 19. Shareable blocklist export, safety guards & import ==");
+{
+    var sampleDomains = new List<DomainBlockSyncService.DomainBlock>
+    {
+        new() { Domain = "Telemetry.Example.COM.", Note = "App telemetry" },
+        new() { Domain = "telemetry.example.com", Note = "Duplicate" },
+        new() { Domain = "not a domain", Note = "Invalid" },
+    };
+    var sampleLedger = new List<BlockRecord>
+    {
+        new() { Kind = "proc", Key = @"C:\Users\alice\AppData\Local\Vendor\beacon.exe", Status = "on", SvcDisplayName = "Vendor Beacon" },
+        new() { Kind = "proc", Key = @"D:\Tools\BEACON.EXE", Status = "on", SvcDisplayName = @"C:\Users\alice\leaked-path" },
+        new() { Kind = "proc", Key = @"C:\Users\alice\paused_app.exe", Status = "off", SvcDisplayName = "Paused" },
+        new() { Kind = "proc", Key = @"C:\Windows\System32\svchost.exe", Status = "on" },
+        new() { Kind = "proc", Key = "System", Status = "on" },
+        new() { Kind = "ip", Key = "198.51.100.42", Status = "on", SvcDisplayName = "External tracker" },
+        new() { Kind = "ip", Key = "203.0.113.77", Status = "on", SvcDisplayName = "CDN edge owned by domain" },
+        new() { Kind = "ip", Key = "192.168.1.1", Status = "on", SvcDisplayName = "Home router" },
+        new() { Kind = "ip", Key = "127.0.0.1", Status = "on", SvcDisplayName = "Loopback" },
+        new() { Kind = "ip", Key = "10.0.0.5", Status = "on" },
+        new() { Kind = "ip", Key = "172.16.4.9", Status = "on" },
+        new() { Kind = "ip", Key = "169.254.1.2", Status = "on" },
+        new() { Kind = "ip", Key = "fe80::1", Status = "on" },
+        new() { Kind = "ip", Key = "fc00::1234", Status = "on" },
+    };
+    var sampleInv = new List<AutoCommand.Engines.Firewall.BlockedTarget>
+    {
+        new() { Kind = "svc", Key = "svc:diagtrack", Ip = "diagtrack", Rules = 1, EnabledRules = 1 },
+        new() { Kind = "svc", Key = "svc:pausedsvc", Ip = "pausedsvc", Rules = 1, EnabledRules = 0 },
+    };
+    var ownedIps = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "203.0.113.77" };
+
+    // 19.1 — default export: portable only (no raw IPs, no paused, no paths/usernames)
+    var defaultExport = BlocklistShareService.BuildExport(sampleDomains, sampleLedger, sampleInv, ownedIps);
+    string defaultJson = BlocklistShareService.Serialize(defaultExport);
+    Check("share: default export strips paths and usernames completely",
+          !defaultJson.Contains("alice", StringComparison.OrdinalIgnoreCase) &&
+          !defaultJson.Contains(@"C:\", StringComparison.OrdinalIgnoreCase) &&
+          !defaultJson.Contains(@"D:\", StringComparison.OrdinalIgnoreCase),
+          defaultJson);
+    Check("share: default export carries normalized domain, active service, deduplicated bare exe, zero IPs",
+          defaultExport.Domains.Count == 1 && defaultExport.Domains[0].Domain == "telemetry.example.com" &&
+          defaultExport.Services.Count == 1 && defaultExport.Services[0].ServiceKey == "diagtrack" &&
+          defaultExport.Apps.Count == 1 && defaultExport.Apps[0].ExeName == "beacon.exe" &&
+          defaultExport.Ips.Count == 0,
+          $"d={defaultExport.Domains.Count} s={defaultExport.Services.Count} a={defaultExport.Apps.Count} ip={defaultExport.Ips.Count}");
+    Check("share: export excludes svchost.exe, System, and paused entries by default",
+          !defaultExport.Apps.Any(a => a.ExeName.Equals("svchost.exe", StringComparison.OrdinalIgnoreCase) ||
+                                       a.ExeName.Equals("paused_app.exe", StringComparison.OrdinalIgnoreCase)) &&
+          !defaultExport.Services.Any(s => s.ServiceKey == "pausedsvc"));
+
+    // 19.2 — opt-in IPs + paused: excludes all private/loopback/link-local/ULA and domain-owned IPs
+    var ipExport = BlocklistShareService.BuildExport(sampleDomains, sampleLedger, sampleInv, ownedIps,
+        new ExportBlocklistOptions { IncludeIps = true, IncludePaused = true, Title = "Test Pack" });
+    Check("share: opt-in IP export keeps only non-domain-owned public IP",
+          ipExport.Ips.Count == 1 && ipExport.Ips[0].Ip == "198.51.100.42",
+          string.Join(",", ipExport.Ips.Select(i => i.Ip)));
+    Check("share: IncludePaused picks up paused service and app",
+          ipExport.Services.Any(s => s.ServiceKey == "pausedsvc") &&
+          ipExport.Apps.Any(a => a.ExeName == "paused_app.exe"));
+
+    // 19.3 — JSON round-trip + domain-blocks.jsonl fallback parse
+    var reparsed = BlocklistShareService.Parse(BlocklistShareService.Serialize(ipExport));
+    Check("share: JSON bundle round-trips title and all four categories",
+          reparsed.Title == "Test Pack" && reparsed.Domains.Count == 1 &&
+          reparsed.Services.Count == 2 && reparsed.Apps.Count == 2 && reparsed.Ips.Count == 1);
+    var jsonlParsed = BlocklistShareService.Parse(
+        "# comment\n{\"domain\":\"ads.example.net\",\"note\":\"Tracker\"}\n{\"domain\":\"metrics.example.org\"}\n");
+    Check("share: domain-blocks.jsonl fallback parses domains cleanly",
+          jsonlParsed.Domains.Count == 2 && jsonlParsed.Domains[0].Domain == "ads.example.net" &&
+          jsonlParsed.Domains[1].Domain == "metrics.example.org");
+
+    // 19.4 — import planner safety guards (Ready / AlreadyBlocked / Warning / Refused)
+    var hostileBundle = new SharedBlocklist
+    {
+        Title = "Mixed Community List",
+        Domains = new()
+        {
+            new() { Domain = "new-tracker.example.com", Note = "Tracker" },
+            new() { Domain = "telemetry.example.com", Note = "Already blocked" },
+            new() { Domain = "bad host!!", Note = "Invalid" },
+        },
+        Services = new()
+        {
+            new() { ServiceKey = "dosvc", DisplayName = "Delivery Optimization" },
+            new() { ServiceKey = "diagtrack", DisplayName = "Already blocked" },
+            new() { ServiceKey = "wuauserv", DisplayName = "Windows Update" },
+            new() { ServiceKey = "bad;cmd", DisplayName = "Injection" },
+        },
+        Apps = new()
+        {
+            new() { ExeName = "noisy_updater.exe", Note = "Updater" },
+            new() { ExeName = "absent_tool.exe", Note = "Not installed here" },
+            new() { ExeName = "beacon.exe", Note = "Already blocked" },
+            new() { ExeName = "lsass.exe", Note = "Critical" },
+            new() { ExeName = "svchost.exe", Note = "Shared host" },
+            new() { ExeName = "System", Note = "Kernel" },
+            new() { ExeName = @"..\evil.exe", Note = "Traversal" },
+            new() { ExeName = @"C:\Temp\evil.exe", Note = "Full path" },
+        },
+        Ips = new()
+        {
+            new() { Ip = "198.51.100.99", Note = "Public" },
+            new() { Ip = "198.51.100.42", Note = "Already blocked" },
+            new() { Ip = "20.190.159.0", Note = "MS infra" },
+            new() { Ip = "127.0.0.1", Note = "Loopback" },
+            new() { Ip = "192.168.0.1", Note = "Private LAN" },
+        },
+    };
+    var plans = BlocklistShareService.PlanImport(hostileBundle, sampleDomains, sampleLedger, sampleInv);
+    ImportItemPlan FindPlan(string kind, string key) =>
+        plans.FirstOrDefault(p => p.Kind == kind && p.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+
+    Check("share: safe new entries are Ready and default-selected",
+          FindPlan("domain", "new-tracker.example.com")?.Status == ImportItemStatus.Ready &&
+          FindPlan("service", "dosvc")?.Status == ImportItemStatus.Ready &&
+          FindPlan("app", "noisy_updater.exe")?.Status == ImportItemStatus.Ready &&
+          FindPlan("ip", "198.51.100.99")?.Status == ImportItemStatus.Ready &&
+          FindPlan("domain", "new-tracker.example.com").DefaultSelected);
+    Check("share: already-blocked targets are marked AlreadyBlocked and locked",
+          FindPlan("domain", "telemetry.example.com")?.Status == ImportItemStatus.AlreadyBlocked &&
+          FindPlan("service", "diagtrack")?.Status == ImportItemStatus.AlreadyBlocked &&
+          FindPlan("app", "beacon.exe")?.Status == ImportItemStatus.AlreadyBlocked &&
+          FindPlan("ip", "198.51.100.42")?.Status == ImportItemStatus.AlreadyBlocked &&
+          !FindPlan("service", "diagtrack").CanSelect);
+    Check("share: high-impact service, critical image, and MS infra IP are Warning and unchecked by default",
+          FindPlan("service", "wuauserv")?.Status == ImportItemStatus.Warning &&
+          !FindPlan("service", "wuauserv").DefaultSelected &&
+          FindPlan("app", "lsass.exe")?.Status == ImportItemStatus.Warning &&
+          !FindPlan("app", "lsass.exe").DefaultSelected &&
+          FindPlan("ip", "20.190.159.0")?.Status == ImportItemStatus.Warning &&
+          !FindPlan("ip", "20.190.159.0").DefaultSelected);
+    Check("share: dangerous/malformed entries are Refused and unselectable",
+          FindPlan("domain", "bad host!!")?.Status == ImportItemStatus.Refused &&
+          FindPlan("service", "bad;cmd")?.Status == ImportItemStatus.Refused &&
+          FindPlan("app", "svchost.exe")?.Status == ImportItemStatus.Refused &&
+          FindPlan("app", "System")?.Status == ImportItemStatus.Refused &&
+          FindPlan("app", @"..\evil.exe")?.Status == ImportItemStatus.Refused &&
+          FindPlan("app", @"C:\Temp\evil.exe")?.Status == ImportItemStatus.Refused &&
+          FindPlan("ip", "127.0.0.1")?.Status == ImportItemStatus.Refused &&
+          FindPlan("ip", "192.168.0.1")?.Status == ImportItemStatus.Refused &&
+          !FindPlan("app", "svchost.exe").CanSelect);
+
+    // 19.5 — guarded apply pipeline (fake seams: zero live firewall/disk touches)
+    var appliedDomains = new List<string>();
+    var appliedServices = new List<string>();
+    var appliedApps = new List<string>();
+    var appliedIps = new List<string>();
+    var ledgerWrites = new List<BlockRecord>();
+    bool coverageRefreshed = false;
+
+    var seams = new BlocklistShareService.ApplySeams
+    {
+        ImportDomains = (entries, origin) =>
+        {
+            foreach (var (d, _) in entries) appliedDomains.Add(d + "|" + origin);
+            return entries.Count();
+        },
+        SyncDomains = () => Task.CompletedTask,
+        GetServiceState = key => Task.FromResult(key == "diagtrack" ? 1 : 0),
+        AddServiceBlock = (key, desc) => { appliedServices.Add(key); return Task.FromResult("AC-BLOCK-SVC " + key); },
+        FindLiveCopies = names => new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["noisy_updater.exe"] = new() { @"C:\Program Files\Noisy\noisy_updater.exe" },
+            ["absent_tool.exe"] = new(),
+        },
+        AddAppBlock = (path, desc) => { appliedApps.Add(path); return Task.FromResult((2, 0)); },
+        AddIpBlock = (ip, desc) => { appliedIps.Add(ip); return Task.FromResult((2, 0)); },
+        RecordLedger = (rec, origin) => ledgerWrites.Add(rec),
+        AppendAuditEvent = (_, _, _, _, _) => { },
+        RefreshCoverage = () => { coverageRefreshed = true; return Task.CompletedTask; },
+    };
+
+    // Pass ALL plans including Refused + AlreadyBlocked to prove defense-in-depth skips them.
+    var applySelected = plans.Where(p => p.DefaultSelected || p.Status == ImportItemStatus.Refused || p.Status == ImportItemStatus.AlreadyBlocked).ToList();
+    var applyRes = await BlocklistShareService.ApplyImportInternalAsync(applySelected, hostileBundle.Title, seams);
+    Check("share: apply creates domains, services, live apps, dormant watches, and public IPs",
+          applyRes.DomainsAdded == 1 && applyRes.ServicesAdded == 1 &&
+          applyRes.AppsBlockedLive == 1 && applyRes.AppsArmedDormant == 1 &&
+          applyRes.IpsAdded == 1 && applyRes.Failed == 0,
+          $"d={applyRes.DomainsAdded} s={applyRes.ServicesAdded} liveApp={applyRes.AppsBlockedLive} dormant={applyRes.AppsArmedDormant} ip={applyRes.IpsAdded} fail={applyRes.Failed}");
+    Check("share: apply skips every Refused and AlreadyBlocked item (defense-in-depth)",
+          appliedDomains.SequenceEqual(new[] { "new-tracker.example.com|shared-import" }) &&
+          appliedServices.SequenceEqual(new[] { "dosvc" }) &&
+          appliedApps.SequenceEqual(new[] { @"C:\Program Files\Noisy\noisy_updater.exe" }) &&
+          appliedIps.SequenceEqual(new[] { "198.51.100.99" }) &&
+          ledgerWrites.Any(r => r.Kind == "proc" && r.Key == "absent_tool.exe" && r.Status == "on") &&
+          coverageRefreshed);
+}
+
 Console.WriteLine();
 Console.WriteLine(failures == 0 ? "ALL CONTAIN SELF-TESTS PASSED" : $"{failures} CHECK(S) FAILED");
 return failures == 0 ? 0 : 1;
