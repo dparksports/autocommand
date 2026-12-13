@@ -1,0 +1,75 @@
+<Window x:Class="AutoCommand.Views.PanicWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="🚑 Restore internet"
+        Width="680" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Loaded="Window_Loaded"
+        FontFamily="Segoe UI"
+        Background="{DynamicResource BackgroundBrush}">
+
+    <!-- ═══ The panic view ═══
+         One screen, one giant button, one honest ladder. The restore is a
+         LEASE: blocks come back on their own after ten minutes, so the fix
+         is reversible by itself — which is what de-escalates panic. The
+         ladder answers the first question every panicking user asks ("is
+         it even you?") with live checks, not tooltip prose. -->
+
+    <StackPanel Margin="28,24,28,20">
+
+        <TextBlock x:Name="HeadlineText" Text="Something's wrong? Here's the fast path."
+                   FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextPrimaryBrush}"/>
+        <TextBlock x:Name="SubText" Text="AutoCommand only ever touches its own block rules — nothing here is deleted, and everything comes back."
+                   FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                   Foreground="{DynamicResource TextSecondaryBrush}"/>
+
+        <!-- ── idle: the one button ── -->
+        <StackPanel x:Name="RestorePanel" Margin="0,20,0,0">
+            <Button x:Name="RestoreLeaseBtn" Content="Restore internet — 10 minutes"
+                    Style="{StaticResource PrimaryButton}" FontSize="18" Padding="28,14"
+                    HorizontalAlignment="Center" Click="RestoreLeaseBtn_Click"
+                    AutomationProperties.Name="Restore internet for ten minutes — every AutoCommand block rule pauses and comes back on its own"/>
+            <TextBlock Text="Nothing is deleted. Every block rule comes back on its own when the ten minutes are up."
+                       FontSize="11" TextAlignment="Center" Margin="0,10,0,0"
+                       Foreground="{DynamicResource TextSecondaryBrush}"/>
+        </StackPanel>
+
+        <!-- ── leased: countdown + controls ── -->
+        <StackPanel x:Name="LeasePanel" Visibility="Collapsed" Margin="0,18,0,0">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <TextBlock Text="Internet is open — re-arms in " FontSize="16"
+                           VerticalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <TextBlock x:Name="CountdownText" Text="10:00" FontSize="26" FontWeight="SemiBold"
+                           FontFamily="Consolas" VerticalAlignment="Center" Margin="6,0,0,0"
+                           Foreground="{DynamicResource AccentGreenBrush}"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+                <Button x:Name="ReArmNowBtn" Content="Re-arm now — blocks back on"
+                        Style="{StaticResource PrimaryButton}" Padding="16,6" Margin="0,0,12,0"
+                        Click="ReArmNowBtn_Click"/>
+                <Button x:Name="KeepOpenBtn" Content="Keep it open — no re-arm"
+                        Style="{StaticResource PrimaryButton}" Padding="16,6"
+                        Click="KeepOpenBtn_Click"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- ── the ladder: is it even us? ── -->
+        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                Padding="16,12" Margin="0,18,0,0">
+            <StackPanel>
+                <TextBlock Text="Is it even AutoCommand? — checked live"
+                           FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8"
+                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                <StackPanel x:Name="LadderPanel"/>
+                <TextBlock x:Name="LadderVerdict" Text="" FontSize="12" TextWrapping="Wrap"
+                           Margin="0,8,0,0" Foreground="{DynamicResource AccentAmberBrush}"/>
+            </StackPanel>
+        </Border>
+
+        <TextBlock x:Name="StatusText" Text="" FontSize="12" TextWrapping="Wrap"
+                   Margin="0,12,0,0" Foreground="{DynamicResource TextSecondaryBrush}"/>
+    </StackPanel>
+</Window>

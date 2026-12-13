@@ -35,17 +35,24 @@ if (-not $env:DOTNET_ROOT) {
 }
 
 Step 'Dependency vulnerability scan'
-$out = dotnet list AutoCommand.csproj package --vulnerable --include-transitive
-Write-Host $out
-if ($out -match 'has the following vulnerable packages') { Die 'vulnerable packages found' }
+foreach ($proj in @('AutoCommand.csproj', 'shells/AutoCommand.Light/AutoCommand.Light.csproj')) {
+    Write-Host "== vuln scan: $proj =="
+    $out = dotnet list $proj package --vulnerable --include-transitive
+    Write-Host $out
+    if ($out -match 'has the following vulnerable packages') { Die "vulnerable packages found in $proj" }
+}
 
 Step 'Build (Release)'
 dotnet build AutoCommand.csproj -c Release --nologo
-if ($LASTEXITCODE -ne 0) { Die 'Release build failed' }
+if ($LASTEXITCODE -ne 0) { Die 'Release build failed (AutoCommand)' }
+dotnet build shells/AutoCommand.Light/AutoCommand.Light.csproj -c Release --nologo
+if ($LASTEXITCODE -ne 0) { Die 'Release build failed (AutoCommand.Light)' }
 
 Step 'Build (Debug)'
 dotnet build AutoCommand.csproj -c Debug --nologo
-if ($LASTEXITCODE -ne 0) { Die 'Debug build failed' }
+if ($LASTEXITCODE -ne 0) { Die 'Debug build failed (AutoCommand)' }
+dotnet build shells/AutoCommand.Light/AutoCommand.Light.csproj -c Debug --nologo
+if ($LASTEXITCODE -ne 0) { Die 'Debug build failed (AutoCommand.Light)' }
 
 # Same list as ci.yml (RainSelfTest stays out - manual visual harness).
 $strict = @(
@@ -56,6 +63,7 @@ $strict = @(
     'tests/ProxyInstallSelfTest',
     'tests/BridgeSelfTest',
     'tests/DirectChatSelfTest',
+    'tests/AnalystSelfTest',
     'tests/PyTraceSelfTest',
     'tests/InterceptSelfTest',
     'tests/HardenSelfTest',

@@ -14,12 +14,13 @@
     <!-- Suppress duplicate-attribute CS0579 from the WPF XAML designer _wpftmp project -->
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
-    <!-- Keep the bridge self-test's obj\ auto-sources out of the default
-         glob: with this many Compile Remove patterns the BridgeSelfTest\**
-         remove does not reliably match its obj\ subtree (its generated
-         AssemblyInfo.cs collides with GeneratedVersionInfo.cs, CS0579),
-         while DefaultItemExcludes is applied at glob time and always does. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests\BridgeSelfTest\**</DefaultItemExcludes>
+    <!-- Keep every side project's sources, XAML pages and obj\ auto-generated
+         AssemblyInfo.cs files out of the root app's default globs at glob time:
+         with AutoCommand.csproj at the repo root, Compile Remove alone can miss
+         nested obj\ subtrees during -r win-x64 publish (causing CS0579
+         collisions with GeneratedVersionInfo.cs), whereas DefaultItemExcludes
+         always applies before globbing. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;core\**;Engines\**;product\**;shells\**;AgentProxy\**;MatrixRain\**;OneSettingsCadence\**;ShieldsUp\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -103,10 +104,21 @@
          AppPaths.Configure points the data root at %PROGRAMDATA%\AutoCommand
          at startup so both faces share one desired-state store. -->
     <ProjectReference Include="ShieldsUp\ShieldsUp.Core\ShieldsUp.Core.csproj" />
+    <!-- Light's plain-language product core shared upward: VerdictChip ("what
+         IS this?") and friends are deliberately pure C# with no engine
+         references, so the main app's Process Monitor answers with the same
+         voice as the Light shell. Sources stay excluded from the app's
+         Compile glob (product\** above) — built through this reference only. -->
+    <ProjectReference Include="product\AutoCommand.Light.Core\AutoCommand.Light.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Resource Include="app_icon.ico" />
+    <!-- The analyst's shipped rules of engagement (Tier-2 briefings):
+         reviewable in-repo, amendable by the user via
+         %LOCALAPPDATA%\AutoCommand\analyst-prompt.md, with an embedded
+         fallback in AnalystService. -->
+    <Content Include="Assets\analyst-prompt.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -204,6 +216,11 @@
     <Compile Remove="product\**" />
     <Compile Remove="shells\**" />
     <Compile Remove="tests\LightCoreSelfTest\**" />
+    <!-- Analyst self-test: the Tier-2 briefing pipeline (strict-parse
+         honesty contract, prompt resolution order) offline against a
+         loopback fake chat server with a temp briefing root — own Main(),
+         same glob reason as every other tests\ suite -->
+    <Compile Remove="tests\AnalystSelfTest\**" />
     <!-- ...and the same for the XAML glob: the WPF SDK globs **\*.xaml as
          Page items, so without this the app's _wpftmp designer pass tries
          to compile AutoCommand.Light's windows and views (its Click

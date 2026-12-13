@@ -72,7 +72,11 @@ jobs:
         run: dotnet publish AutoCommand.csproj -c Release -r win-x64 --self-contained true -o publish/app
 
       - name: Publish AgentProxy (self-contained single-file tool)
-        run: dotnet publish AgentProxy\AutoCommand.AgentProxy.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:PublishTrimmed=true -o publish/app/tools/AgentProxy
+        shell: pwsh
+        run: |
+          dotnet publish AgentProxy\AutoCommand.AgentProxy.csproj -c Release -r win-x64 --self-contained true /p:PublishSingleFile=true /p:PublishTrimmed=true /p:EnableCompressionInSingleFile=true -o publish/app/tools/AgentProxy
+          if ($LASTEXITCODE -ne 0) { throw "dotnet publish AgentProxy failed (exit $LASTEXITCODE)" }
+          Remove-Item publish/app/tools/AgentProxy/*.pdb -ErrorAction SilentlyContinue
 
       - name: Publish AutoCommand Light (sibling shell, self-contained win-x64)
         run: dotnet publish shells\AutoCommand.Light\AutoCommand.Light.csproj -c Release -r win-x64 --self-contained true -o publish/light

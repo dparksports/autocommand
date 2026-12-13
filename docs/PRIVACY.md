@@ -64,8 +64,8 @@ public.
 **Everything else the app stores** stays on your machine, in readable files
 listed in the [Technical Notes](TECHNICAL_NOTES.md).
 
-**Network lookups, spelled out.** Three features reach the internet, each
-sending only what that feature needs:
+**Network lookups, spelled out.** Features that reach the internet send only
+what each feature needs:
 
 - **IP ownership (automatic, HTTPS only):** destination IPs the local
   classifier cannot identify are looked up at public RDAP registries
@@ -79,9 +79,20 @@ sending only what that feature needs:
 - **Secure-boot DBX remediation (only from the Shields Up tab):** the
   revocation-list blob downloads from Microsoft's
   `secureboot_objects` repository on raw.githubusercontent.com over HTTPS.
+- **Ask AutoCommand & Presence briefings (off by default, opt-in only):**
+  only after you accept the consent dialog and enter your own API key, your
+  chat prompts and tool answers — plus, while enabled, a periodic (~6h)
+  Presence briefing from the last hour's bounded counts — travel over HTTPS
+  to the GLM endpoint you chose (Z.ai / Zhipu / custom). Unticking consent
+  stops both chat and periodic briefings immediately.
+- **Restore Internet connectivity ladder (only when you open the Panic
+  window):** runs a 4-second raw TCP check to `1.1.1.1:53` and a direct OS
+  DNS lookup for `one.one.one.one` (no HTTP request, no identifier) to tell
+  you whether connectivity broke at our rules, your DNS, or upstream.
 
-No lookup carries an identifier, and no feature sends any captured content
-(bodies, keys, hostnames, process names) anywhere.
+No lookup carries a user or hardware identifier, and unless you explicitly
+opt into Ask AutoCommand, no feature sends any captured content (bodies,
+keys, hostnames, process names) anywhere.
 
 **BITS Transfers tab, spelled out.** It watches what Windows itself records
 about Background Intelligent Transfer jobs (the Bits-Client event log and the
