@@ -176,24 +176,36 @@ namespace AutoCommand.Contain.Core
         }
 
         /// <summary>Best-identity join per instance: live SCM resolve while
-        /// the PID is alive, otherwise the archive's EID 1 create-record
-        /// (command line, parent, user) — and for svchost images, the -k/-s
-        /// tokens decoded offline. The archive join works after the process
-        /// has exited; the PID alone never could.</summary>
+        /// the SAME process instance is still alive (guarded against recycled
+        /// PIDs by Win32_Process.CreationDate vs. the hit / EID 1 birth time),
+        /// otherwise the archive's EID 1 create-record (command line, parent,
+        /// user) — and for svchost images, the -k/-s tokens decoded offline.
+        /// The archive join works after the process has exited; the PID alone
+        /// never could.</summary>
         private static void ResolveIdentity(BlockTraceInstance inst)
         {
             inst.Process = Path.GetFileName(inst.Image);
             bool isSvchost = string.Equals(inst.Process, "svchost.exe", StringComparison.OrdinalIgnoreCase);
 
-            // Live first — a running instance's SCM map is ground truth.
+            // Look up archive EID 1 first so we have the boot-scoped birth time
+            // before deciding whether a live PID still belongs to this instance.
+            ArchiveEvent create = null;
+            try { create = FindCreateEvent(inst); }
+            catch { /* archive unreadable — identity stays PID+image */ }
+
+            // Live first — a running instance's SCM map is ground truth ONLY
+            // when the live PID started before the hit (and matches EID 1's
+            // birth time when known). A recycled PID from a later boot must
+            // never overwrite historical evidence.
             if (isSvchost && inst.Pid > 0)
             {
                 try
                 {
                     var id = SvchostIdentityService.Resolve(inst.Pid);
-                    if (id != null && (!string.IsNullOrEmpty(id.ServicesCsv) ||
-                                       !string.IsNullOrEmpty(id.Group) ||
-                                       !string.IsNullOrEmpty(id.DeclaredService)))
+                    bool sameInstance = IsSameLiveInstance(id, inst, create);
+                    if (sameInstance && (!string.IsNullOrEmpty(id.ServicesCsv) ||
+                                         !string.IsNullOrEmpty(id.Group) ||
+                                         !string.IsNullOrEmpty(id.DeclaredService)))
                     {
                         inst.SvchostId = DescribeSvchost(id.DeclaredService, id.Group, id.ServicesCsv);
                         inst.SvchostCorroboration = id.Mismatch
@@ -207,37 +219,48 @@ namespace AutoCommand.Contain.Core
 
             // Archive EID 1 — proves image/command line/parent/user for dead
             // processes, and gives non-svchost instances their full context.
-            try
+            if (create != null)
             {
-                var create = FindCreateEvent(inst);
-                if (create != null)
+                Get(create, "CommandLine", v => inst.CommandLine = v);
+                Get(create, "ParentImage", v => inst.ParentImage = v);
+                Get(create, "User", v => inst.User = v);
+                Get(create, "Image", v =>
                 {
-                    Get(create, "CommandLine", v => inst.CommandLine = v);
-                    Get(create, "ParentImage", v => inst.ParentImage = v);
-                    Get(create, "User", v => inst.User = v);
-                    Get(create, "Image", v =>
+                    if (string.IsNullOrEmpty(inst.Image)) inst.Image = v;
+                    inst.Process = Path.GetFileName(inst.Image);
+                });
+                if (isSvchost && inst.IdentitySource != "live")
+                {
+                    var (group, declared) = DecodeSvchostTokens(inst.CommandLine);
+                    if (!string.IsNullOrEmpty(group) || !string.IsNullOrEmpty(declared))
                     {
-                        if (string.IsNullOrEmpty(inst.Image)) inst.Image = v;
-                        inst.Process = Path.GetFileName(inst.Image);
-                    });
-                    if (isSvchost && inst.IdentitySource != "live")
-                    {
-                        var (group, declared) = DecodeSvchostTokens(inst.CommandLine);
-                        if (!string.IsNullOrEmpty(group) || !string.IsNullOrEmpty(declared))
-                        {
-                            inst.SvchostId = DescribeSvchost(declared, group, "");
-                            inst.SvchostCorroboration =
-                                "command line from the archive (process exited) — SCM corroboration only possible while it runs";
-                            inst.IdentitySource = "archive";
-                        }
-                    }
-                    else if (inst.IdentitySource != "live")
-                    {
+                        inst.SvchostId = DescribeSvchost(declared, group, "");
+                        inst.SvchostCorroboration =
+                            "command line from the archive (process exited) — SCM corroboration only possible while it runs";
                         inst.IdentitySource = "archive";
                     }
                 }
+                else if (inst.IdentitySource != "live")
+                {
+                    inst.IdentitySource = "archive";
+                }
             }
-            catch { /* archive unreadable — identity stays PID+image */ }
+        }
+
+        private static bool IsSameLiveInstance(
+            SvchostPidIdentity live, BlockTraceInstance inst, ArchiveEvent create)
+        {
+            if (live == null || !live.CreationUtc.HasValue) return false;
+            var liveStartUtc = live.CreationUtc.Value;
+            // A process born after this hit was recorded cannot be the emitter.
+            if (inst.FirstUtc > DateTime.MinValue && liveStartUtc > inst.FirstUtc.AddSeconds(5))
+                return false;
+            // When the boot-scoped EID 1 birth time is known, reject a PID
+            // reused from a different start time.
+            if (create != null && create.TsUtc > DateTime.MinValue &&
+                Math.Abs((liveStartUtc - create.TsUtc).TotalMinutes) > 5)
+                return false;
+            return true;
         }
 
         /// <summary>The EID 1 create-record for this instance: GUID match

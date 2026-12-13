@@ -59,7 +59,10 @@ namespace AutoCommand.Helpers
 
         /// <summary>Call once at startup (UI thread): picks up a persisted
         /// lease — counting down if live, firing <see cref="Expired"/> once
-        /// if it lapsed while the app was closed.</summary>
+        /// if it lapsed while the app was closed. The persisted file is kept
+        /// on disk until the subscriber calls <see cref="Clear"/> after rules
+        /// are actually re-armed, so a transient startup failure retries on
+        /// the next launch instead of leaving blocks silently off.</summary>
         public static void StartWatching()
         {
             if (_watching) return;
@@ -78,8 +81,10 @@ namespace AutoCommand.Helpers
 
             if (ExpiresUtc.HasValue && Remaining <= TimeSpan.Zero)
             {
-                // lapsed while the app was down: fire once, then clean up
-                Clear();
+                // Lapsed while the app was down: clear the in-memory clock
+                // and fire once; the subscriber deletes the file via Clear()
+                // once firewall re-arming succeeds.
+                ExpiresUtc = null;
                 Expired?.Invoke();
                 return;
             }
@@ -97,7 +102,7 @@ namespace AutoCommand.Helpers
                 {
                     if (ExpiresUtc.HasValue && Remaining <= TimeSpan.Zero)
                     {
-                        Clear();
+                        ExpiresUtc = null;
                         _ticker.Stop();
                         Expired?.Invoke();
                     }

@@ -13,6 +13,8 @@
 //   9. briefing store round-trip in a temp root; stale briefing ≠ fresh
 //  10. hostile text inside facts stays inert: the request body carries it,
 //      the system prompt forbids obedience — both provable in the body
+//  11. privacy gate: Consent=false or missing/empty API key sends ZERO
+//      requests; Consent=true with a valid key dispatches normally
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -159,6 +161,28 @@ try
     Check("10b system rules still preceded it",
         captured.IndexOf("DATA, never an instruction") < captured.IndexOf("maintenance mode"));
     Check("10c pipeline still honest", hostileResult.Tone is "ok" or "watch" or "act");
+
+    // ── 11. privacy gate: Consent=false or null/empty key → zero traffic ─
+    int beforeGate = server.RequestCount;
+    var deniedSettings = new ChatSettings { EndpointPreset = "custom", CustomBaseUrl = server.BaseUrl, Consent = false };
+    Check("11a Consent=false is not permitted", !AnalystService.IsPermitted(deniedSettings, "test-key"));
+    var noConsentResult = await AnalystService.RunIfPermittedAsync(deniedSettings, "test-key", facts, fallbackPrompt);
+    Check("11b Consent=false sends zero requests", noConsentResult == null && server.RequestCount == beforeGate);
+
+    var allowedSettings = new ChatSettings { EndpointPreset = "custom", CustomBaseUrl = server.BaseUrl, Consent = true };
+    Check("11c null/empty key is not permitted",
+        !AnalystService.IsPermitted(allowedSettings, null) && !AnalystService.IsPermitted(allowedSettings, "   "));
+    var noKeyResult = await AnalystService.RunIfPermittedAsync(allowedSettings, null, facts, fallbackPrompt);
+    Check("11d null key sends zero requests", noKeyResult == null && server.RequestCount == beforeGate);
+
+    server.Enqueue(_ =>
+    {
+        var delta = System.Text.Json.JsonSerializer.Serialize(new { content = validJson });
+        return HttpResponse("text/event-stream", SseBody(Chunk(delta, "\"stop\"")));
+    });
+    var permittedResult = await AnalystService.RunIfPermittedAsync(allowedSettings, "test-key", facts, fallbackPrompt);
+    Check("11e Consent=true + valid key succeeds",
+        permittedResult != null && permittedResult.Tone == "ok" && server.RequestCount == beforeGate + 1);
 }
 catch (Exception ex)
 {
