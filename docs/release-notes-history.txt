@@ -17,6 +17,60 @@ run release.ps1. Format contract (the scripts parse this file):
   GitHub verbatim. Bodies keep the markdown the release page used to
   render; only this file's own layout is plain text.
 ================================================================================
+v2026.12.13.1 (2026-12-13)
+================================================================================
+
+# v2026.12.13.1 — shareable blocklists + plain-language front door, Presence & Panic lease
+
+**You can now share your blocklist with another person in one click — without
+leaking local paths, Windows usernames, or private LAN IPs — and safely preview
+someone else's list before a single firewall rule is touched. Ships on top of
+today's v2026.12.13 release (Presence landing tab, 10-minute Panic lease,
+plain-language Process Monitor, Operator mode, and Tier-2 analyst briefings).**
+
+## NEW — portable Share / Import Blocklist (`Blocks → 📤 Share / Import`)
+
+- **Privacy-scrubbed export (`autocommand-blocklist-v1` JSON):** bundles
+  normalized domains, Windows service names, and bare `.exe` filenames (all
+  local directories, drive letters, and usernames stripped automatically;
+  `svchost.exe`, kernel images, and paused rules excluded by default). Raw IPs
+  are opt-in only, and always exclude loopback/private LAN/link-local/ULA
+  addresses plus transient CDN IPs already owned by a domain block. Save to
+  `.acblocks.json` or copy straight to clipboard.
+- **Safe offline import preview:** open a `.acblocks.json` (or raw
+  `domain-blocks.jsonl`) file or paste JSON from the clipboard. Every entry is
+  classified before touching Windows Firewall:
+  - **Ready** (checked by default) — new, safe domain, service, app, or public IP.
+  - **Already on** (locked) — gap-fill only; never overwrites or resurrects a
+    block you already decided about.
+  - **⚠ Warning** (unchecked by default) — high-impact core Windows services
+    (`wuauserv`, `dnscache`, `cryptsvc`, `bits`, …), critical binaries
+    (`lsass.exe`, `winlogon.exe`), or Microsoft/CDN infrastructure IPs; applying
+    them asks for explicit confirmation.
+  - **⛔ Refused** (unselectable) — kernel images (`System`, `Idle`, `Registry`),
+    `svchost.exe`, path-traversal or full-path app entries, private/loopback
+    IPs, or malformed hostnames/service keys.
+- **Cross-machine app coverage:** imported app names immediately block live
+  copies found on disk via `AppBlockCoverageService.FindLiveCopies`, or arm
+  dormant exe-name watches when not installed yet so the app is blocked if it
+  ever appears later. Verified offline in `tests/ContainSelfTest` (Section 19).
+
+## ALSO IN TODAY'S RELEASE (v2026.12.13)
+
+- **Presence landing tab & Tier-2 analyst briefings:** breathing posture mark,
+  60-minute horizon, interactive hover card, cross-shell Light waiting ring,
+  and consent-gated periodic GLM briefings (`tests/AnalystSelfTest`).
+- **Panic view & 10-minute lease (`🚑 Restore Internet`):** auto-re-arming
+  lease with DNS flush and live raw-egress + OS DNS connectivity ladder.
+- **Plain-language Process Monitor & Operator mode:** shared `VerdictChip`
+  ("What is it?"), millisecond `When` column, collapsible packet columns,
+  case-file trace headers, live Operator mode toggle, and PID-recycle guard in
+  `BlockTraceService`.
+- **CI & release hygiene:** `AutoCommand.Light` builds and `AnalystSelfTest`
+  now gate CI; lockstep 3-csproj release bumping and compressed/PDB-free
+  `AgentProxy` packaging; Apache 2.0 license notice standardized.
+
+================================================================================
 v2026.12.13 (2026-12-13)
 ================================================================================
 
