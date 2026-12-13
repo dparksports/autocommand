@@ -221,7 +221,8 @@ namespace AutoCommand.Views
             // from novices) — and follow live flips from Settings.
             bool advCols = false;
             try { advCols = File.ReadAllText(_advColumnsPath).Trim() == "1"; } catch { /* first run — collapsed */ }
-            AdvColumnsBtn.IsChecked = advCols;   // fires AdvColumnsBtn_Changed → applies
+            AdvColumnsBtn.IsChecked = advCols;
+            ApplyAdvancedColumns(advCols);
             ApplyOperatorMode();
             Helpers.OperatorMode.Changed += ApplyOperatorMode;
 
@@ -535,12 +536,12 @@ namespace AutoCommand.Views
         {
             if (count > 0)
             {
-                badge.Background = (System.Windows.Media.Brush)badge.FindResource("BadgeRedBg");
+                badge.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "BadgeRedBg");
                 badge.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "AccentRedBrush");
             }
             else
             {
-                badge.Background = (System.Windows.Media.Brush)badge.FindResource("BadgeNeutralBg");
+                badge.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, "BadgeNeutralBg");
                 badge.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, "TextSecondaryBrush");
             }
         }

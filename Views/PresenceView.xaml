@@ -14,7 +14,10 @@
          meaningful). No feeds, no grids, no dashboard. Hover = the quiet
          specifics; click = look closer. -->
 
-    <Grid MouseLeftButtonDown="Root_Click" x:Name="RootGrid">
+    <Grid MouseLeftButtonDown="Root_Click"
+          MouseEnter="HoverSurface_MouseEnter"
+          MouseLeave="HoverSurface_MouseLeave"
+          x:Name="RootGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
@@ -23,7 +26,7 @@
         </Grid.RowDefinitions>
 
         <!-- ── the mark ── -->
-        <Grid Grid.Row="0" Width="140" Height="140" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Grid x:Name="MarkHost" Grid.Row="0" Width="140" Height="140" HorizontalAlignment="Center" VerticalAlignment="Center">
             <!-- breathing group: glow + core share one scale transform -->
             <Grid x:Name="Breather" Width="140" Height="140" RenderTransformOrigin="0.5,0.5" HorizontalAlignment="Center" VerticalAlignment="Center">
                 <Grid.RenderTransform>
@@ -46,6 +49,26 @@
                          Fill="{DynamicResource AccentAmberBrush}"/>
             </Grid>
         </Grid>
+
+        <!-- Interactive hover card (Popup, not ToolTip, so "See the whole
+             day →" remains clickable as the pointer moves onto the card). -->
+        <Popup x:Name="HoverCardPopup"
+               PlacementTarget="{Binding ElementName=MarkHost}"
+               Placement="Top"
+               VerticalOffset="-8"
+               AllowsTransparency="True"
+               PopupAnimation="Fade"
+               StaysOpen="True">
+            <Border Background="{DynamicResource SurfaceAltBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="12,9,12,9"
+                    MouseEnter="HoverSurface_MouseEnter"
+                    MouseLeave="HoverSurface_MouseLeave">
+                <StackPanel x:Name="HoverCardPanel" Margin="2"/>
+            </Border>
+        </Popup>
 
         <!-- ── the posture sentence ── -->
         <TextBlock Grid.Row="1" x:Name="PostureText" Text="Standing by."

@@ -23,6 +23,8 @@ namespace AutoCommand.Views
         public FirewallSettingsView()
         {
             InitializeComponent();
+            ApplyOperatorMode();
+            Helpers.OperatorMode.Changed += ApplyOperatorMode;
         }
 
         private async void UserControl_Loaded(object sender, RoutedEventArgs e)

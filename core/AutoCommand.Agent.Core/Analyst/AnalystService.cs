@@ -132,6 +132,33 @@ namespace AutoCommand.Agent.Core.Analyst
             return (FallbackPrompt, "fallback");
         }
 
+        /// <summary>Honest privacy gate shared by PresenceView and tests:
+        /// cloud briefings require BOTH explicit chat consent AND a readable
+        /// API key. Withdrawing consent without deleting key.bin stops cloud
+        /// traffic immediately.</summary>
+        public static bool IsPermitted(ChatSettings settings, string apiKey) =>
+            settings != null && settings.Consent && !string.IsNullOrWhiteSpace(apiKey);
+
+        /// <summary>Gated entry point: returns null with zero network I/O when
+        /// consent is off or the API key is absent/unreadable; otherwise runs
+        /// one briefing pass against the configured endpoint.</summary>
+        public static Task<AnalystBriefing> RunIfPermittedAsync(
+            ChatSettings settings,
+            string apiKey,
+            JsonObject facts,
+            string systemPrompt)
+        {
+            if (!IsPermitted(settings, apiKey))
+                return Task.FromResult<AnalystBriefing>(null);
+
+            return RunOnceAsync(
+                facts,
+                systemPrompt,
+                ChatStore.ResolveBaseUrl(settings),
+                settings.Model,
+                apiKey);
+        }
+
         /// <summary>One analyst pass: facts in, STRICT JSON expected, a
         /// briefing out — or an exception naming why the response was
         /// discarded. Never writes anything itself; the caller decides
@@ -143,6 +170,9 @@ namespace AutoCommand.Agent.Core.Analyst
             string model,
             string apiKey)
         {
+            if (string.IsNullOrWhiteSpace(apiKey))
+                throw new ArgumentException("API key is required.", nameof(apiKey));
+
             var convo = new JsonArray
             {
                 new JsonObject

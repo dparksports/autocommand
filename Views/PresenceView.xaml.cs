@@ -43,6 +43,8 @@ namespace AutoCommand.Views
         private Storyboard _actPulse;
         private readonly DispatcherTimer _breathTimer;
         private readonly DispatcherTimer _digestTimer;
+        private readonly DispatcherTimer _hoverOpenTimer;
+        private readonly DispatcherTimer _hoverCloseTimer;
         private DateTime _lastSweep = DateTime.MinValue;
         private bool _inAct;
 
@@ -75,6 +77,21 @@ namespace AutoCommand.Views
             _digestTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
             _digestTimer.Tick += (s, e) => DigestTick();
 
+            _hoverOpenTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+            _hoverOpenTimer.Tick += (s, e) =>
+            {
+                _hoverOpenTimer.Stop();
+                if (IsLoaded && (RootGrid.IsMouseOver || HoverCardPopup.IsMouseOver))
+                    HoverCardPopup.IsOpen = true;
+            };
+            _hoverCloseTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+            _hoverCloseTimer.Tick += (s, e) =>
+            {
+                _hoverCloseTimer.Stop();
+                if (!RootGrid.IsMouseOver && !HoverCardPopup.IsMouseOver)
+                    HoverCardPopup.IsOpen = false;
+            };
+
             HorizonCanvas.SizeChanged += (s, e) => DrawHorizon();
         }
 
@@ -83,7 +100,7 @@ namespace AutoCommand.Views
             // idempotent (BlocksStore.Load migrates legacy files once, in
             // place) — the monitor calls it too; order must not matter
             BlocksStore.Load();
-            BuildBreath();
+            if (_breath == null) BuildBreath();
             _breath.Begin(this, true);
             _breathTimer.Start();
             _digestTimer.Start();
@@ -94,7 +111,11 @@ namespace AutoCommand.Views
         {
             _breathTimer.Stop();
             _digestTimer.Stop();
+            _hoverOpenTimer.Stop();
+            _hoverCloseTimer.Stop();
+            HoverCardPopup.IsOpen = false;
             _breath?.Stop(this);
+            _actPulse?.Stop(this);
         }
 
         // ── the breath ───────────────────────────────────────────────────
@@ -251,8 +272,8 @@ namespace AutoCommand.Views
                     if (seen.TotalHours >= 1) continue;
 
                     _connHour++;
-                    var bucket = 59 - (int)(seen.TotalMinutes + 0.5);
-                    if (bucket >= 0) _allowedByMinute[bucket]++;
+                    var bucket = Math.Clamp(59 - (int)seen.TotalMinutes, 0, 59);
+                    _allowedByMinute[bucket]++;
                     if (seen.TotalMinutes <= 2) _live = true;
 
                     if (row.BlockedAttempts > 0)
@@ -262,8 +283,8 @@ namespace AutoCommand.Views
                         if (hitAge.TotalMinutes is >= 0 and < 60)
                         {
                             _deniedAttemptsHour += row.BlockedAttempts;
-                            var dBucket = 59 - (int)(hitAge.TotalMinutes + 0.5);
-                            if (dBucket >= 0) _deniedByMinute[dBucket]++;
+                            var dBucket = Math.Clamp(59 - (int)hitAge.TotalMinutes, 0, 59);
+                            _deniedByMinute[dBucket]++;
                             if (hitAge.TotalMinutes <= 2) _deniedRecent = true;
                         }
                     }
@@ -297,16 +318,21 @@ namespace AutoCommand.Views
             TryAnalystAsync();
         }
 
-        /// <summary>The Tier-2 analyst pass: due when an API key exists, the
-        /// last briefing is stale, and no failure backoff is running. Facts
-        /// come from the same measured snapshot the posture reads — one
-        /// truth, never two. Fire-and-forget: the presence never waits on
-        /// the cloud, and a discarded response touches nothing the user
-        /// sees.</summary>
+        /// <summary>The Tier-2 analyst pass: due when explicit chat consent is
+        /// enabled, a readable API key exists, the last briefing is stale, and
+        /// no failure backoff is running. Facts come from the same measured
+        /// snapshot the posture reads — one truth, never two. Fire-and-forget:
+        /// the presence never waits on the cloud, and a discarded response
+        /// touches nothing the user sees.</summary>
         private async void TryAnalystAsync()
         {
             if (_analystInFlight) return;
             if (!ChatStore.HasApiKey()) return;
+            var settings = ChatStore.Load();
+            if (!settings.Consent) return;
+            var apiKey = ChatStore.LoadApiKey();
+            if (!AnalystService.IsPermitted(settings, apiKey)) return;
+
             var last = AnalystBriefingStore.Read();
             if (last != null && DateTime.UtcNow - last.ComposedUtc < AnalystInterval) return;
             if (DateTime.UtcNow - _lastAnalystAttempt < AnalystFailureBackoff) return;
@@ -315,7 +341,6 @@ namespace AutoCommand.Views
             _lastAnalystAttempt = DateTime.UtcNow;
             try
             {
-                var settings = ChatStore.Load();
                 var facts = new System.Text.Json.Nodes.JsonObject
                 {
                     ["asOfUtc"] = DateTime.UtcNow.ToString("O"),
@@ -329,11 +354,12 @@ namespace AutoCommand.Views
                         NamesSeenLastHour(8).Select(n => (System.Text.Json.Nodes.JsonNode)n).ToArray())
                 };
                 var (prompt, _) = AnalystService.LoadPrompt();
-                var result = await AnalystService.RunOnceAsync(facts, prompt,
-                    ChatStore.ResolveBaseUrl(settings), settings.Model,
-                    ChatStore.LoadApiKey());
-                AnalystBriefingStore.Write(result);
-                RebuildHoverCard();
+                var result = await AnalystService.RunIfPermittedAsync(settings, apiKey, facts, prompt);
+                if (result != null)
+                {
+                    AnalystBriefingStore.Write(result);
+                    RebuildHoverCard();
+                }
             }
             catch (AnalystRejectedException ex)
             {
@@ -422,19 +448,21 @@ namespace AutoCommand.Views
         }
 
         /// <summary>The hover card: the quiet specifics. Two sentences, the
-        /// counts, the stamp. Nothing the user didn't ask for — but nothing
-        /// hidden from them either.</summary>
+        /// counts, the stamp. Rendered inside an interactive Popup (not a
+        /// ToolTip) so "See the whole day →" stays clickable and updates in
+        /// place without flickering on the 15s digest tick.</summary>
         private void RebuildHoverCard()
         {
-            var panel = new StackPanel { Margin = new Thickness(2) };
+            HoverCardPanel.Children.Clear();
 
-            panel.Children.Add(new TextBlock
+            var stamp = new TextBlock
             {
                 Text = $"last hour · as of {DateTime.Now:HH:mm}",
                 FontSize = 11,
-                Foreground = (Brush)FindResource("TextSecondaryBrush"),
                 Margin = new Thickness(0, 0, 0, 6)
-            });
+            };
+            stamp.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            HoverCardPanel.Children.Add(stamp);
 
             var sentence = _deniedRecent
                 ? "Denied attempts are arriving right now — everything is held."
@@ -443,17 +471,20 @@ namespace AutoCommand.Views
                     : _held > 0
                         ? $"{_held} app{(_held == 1 ? " is" : "s are")} waiting for your answer — held until you decide."
                         : _live
-                            ? "Nothing tried to leave."
+                            ? (_connHour == 0
+                                ? "Nothing tried to leave."
+                                : "Everything talking in the last hour is allowed — nothing was stopped.")
                             : "The monitor isn't running, so I can't say what happened.";
-            panel.Children.Add(new TextBlock
+            var body = new TextBlock
             {
                 Text = sentence,
                 TextWrapping = TextWrapping.Wrap,
                 FontSize = 13,
                 MaxWidth = 300,
-                Foreground = (Brush)FindResource("TextPrimaryBrush"),
                 Margin = new Thickness(0, 0, 0, 6)
-            });
+            };
+            body.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            HoverCardPanel.Children.Add(body);
 
             // the analyst line, only when fresh — a stale briefing is
             // history, not posture; tone colors it by the same three words
@@ -463,35 +494,40 @@ namespace AutoCommand.Views
                 var toneBrush = briefing.Tone == "act" ? "AccentRedBrush"
                     : briefing.Tone == "watch" ? "AccentAmberBrush"
                     : "AccentGreenBrush";
-                panel.Children.Add(new TextBlock
+                var head = new TextBlock
                 {
                     Text = $"Analyst: {briefing.Headline}",
                     TextWrapping = TextWrapping.Wrap,
                     FontSize = 12,
                     FontWeight = FontWeights.SemiBold,
                     MaxWidth = 300,
-                    Foreground = (Brush)FindResource(toneBrush),
                     Margin = new Thickness(0, 0, 0, 4)
-                });
+                };
+                head.SetResourceReference(TextBlock.ForegroundProperty, toneBrush);
+                HoverCardPanel.Children.Add(head);
                 foreach (var line in briefing.Lines.Take(2))
-                    panel.Children.Add(new TextBlock
+                {
+                    var bullet = new TextBlock
                     {
                         Text = "· " + line,
                         TextWrapping = TextWrapping.Wrap,
                         FontSize = 11,
                         MaxWidth = 300,
-                        Foreground = (Brush)FindResource("TextSecondaryBrush"),
                         Margin = new Thickness(0, 0, 0, 3)
-                    });
+                    };
+                    bullet.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+                    HoverCardPanel.Children.Add(bullet);
+                }
             }
 
-            panel.Children.Add(new TextBlock
+            var counts = new TextBlock
             {
                 Text = $"{_connHour} connections seen · {_held} waiting · {_deniedAttemptsHour} denied · {_rules} block rule{(_rules == 1 ? "" : "s")}",
                 FontSize = 11,
-                Foreground = (Brush)FindResource("TextSecondaryBrush"),
                 Margin = new Thickness(0, 0, 0, 8)
-            });
+            };
+            counts.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
+            HoverCardPanel.Children.Add(counts);
 
             var seeDay = new Button
             {
@@ -500,28 +536,15 @@ namespace AutoCommand.Views
                 HorizontalAlignment = HorizontalAlignment.Left,
                 Background = Brushes.Transparent,
                 BorderThickness = new Thickness(0),
-                Cursor = Cursors.Hand,
-                Foreground = (Brush)FindResource("AccentBlueBrush")
+                Cursor = Cursors.Hand
             };
-            seeDay.Click += (s, e) => { RootGrid.ToolTip = null; SeeMoreRequested?.Invoke(); };
-            panel.Children.Add(seeDay);
-
-            var card = new Border
+            seeDay.SetResourceReference(Control.ForegroundProperty, "AccentBlueBrush");
+            seeDay.Click += (s, e) =>
             {
-                Background = (Brush)FindResource("SurfaceAltBrush"),
-                BorderBrush = (Brush)FindResource("BorderBrush"),
-                BorderThickness = new Thickness(1),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(12, 9, 12, 9),
-                Child = panel
+                HoverCardPopup.IsOpen = false;
+                SeeMoreRequested?.Invoke();
             };
-
-            RootGrid.ToolTip = new ToolTip
-            {
-                Content = card,
-                Placement = System.Windows.Controls.Primitives.PlacementMode.Top,
-                StaysOpen = false
-            };
+            HoverCardPanel.Children.Add(seeDay);
         }
 
         // ── the horizon ──────────────────────────────────────────────────
@@ -593,7 +616,22 @@ namespace AutoCommand.Views
 
         // ── gestures ─────────────────────────────────────────────────────
 
+        private void HoverSurface_MouseEnter(object sender, MouseEventArgs e)
+        {
+            _hoverCloseTimer.Stop();
+            if (!HoverCardPopup.IsOpen) _hoverOpenTimer.Start();
+        }
+
+        private void HoverSurface_MouseLeave(object sender, MouseEventArgs e)
+        {
+            _hoverOpenTimer.Stop();
+            _hoverCloseTimer.Start();
+        }
+
         private void Root_Click(object sender, MouseButtonEventArgs e)
-            => SeeMoreRequested?.Invoke();
+        {
+            HoverCardPopup.IsOpen = false;
+            SeeMoreRequested?.Invoke();
+        }
     }
 }

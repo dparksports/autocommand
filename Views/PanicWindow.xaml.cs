@@ -36,10 +36,25 @@ namespace AutoCommand.Views
 
         private void Window_Loaded(object sender, RoutedEventArgs e)
         {
-            RefreshHeadline();
+            if (PanicLease.Active)
+            {
+                ShowLeasePanel();
+                var left = PanicLease.Remaining;
+                CountdownText.Text = $"{(int)left.TotalMinutes:00}:{left.Seconds:00}";
+            }
+            else
+            {
+                RefreshHeadline();
+            }
             DrawRulesRung();
             RunProbes();
             _countdown.Start();
+        }
+
+        protected override void OnClosed(EventArgs e)
+        {
+            _countdown.Stop();
+            base.OnClosed(e);
         }
 
         // ── the restore: a lease, not an amputation ──────────────────────
@@ -67,10 +82,12 @@ namespace AutoCommand.Views
                     : Task.CompletedTask;
 
                 var dnsNote = await NetworkRepair.FlushDnsNoteAsync();
+                await blocksRefresh;
 
                 PanicLease.Begin(TimeSpan.FromMinutes(10));
                 _disabledByUs = true;
                 ShowLeasePanel();
+                DrawRulesRung();
                 StatusText.Text = dnsNote;
                 await RunProbesAsync();
             }
@@ -177,14 +194,14 @@ namespace AutoCommand.Views
 
         // ── the ladder: is it even us? ───────────────────────────────────
 
-        /// <summary>Rung 1 is measured, never assumed: the rules count and
+        /// <summary>Rung 0 is measured, never assumed: the rules count and
         /// what we know about the pause state — the lease being active, or
         /// this window having paused the rules itself.</summary>
         private void DrawRulesRung()
         {
             var rules = BlocksStore.Records?.Count ?? 0;
             var paused = PanicLease.Active || _disabledByUs;
-            AddRung(
+            SetRungAt(0,
                 paused ? "✓" : "•",
                 paused ? $"AutoCommand's {rules} block rule{(rules == 1 ? "" : "s")} — paused"
                        : $"AutoCommand's {rules} block rule{(rules == 1 ? "" : "s")} — ON (blocking)",
@@ -222,13 +239,8 @@ namespace AutoCommand.Views
 
         // ── ladder plumbing ──────────────────────────────────────────────
 
-        private void AddRung(string glyph, string text, string brushKey)
-        {
-            LadderPanel.Children.Add(MakeRung(glyph, text, brushKey));
-        }
-
         /// <summary>Rebuild the two probe rungs in place (indices 1 and 2,
-        /// after the always-present rules rung) instead of appending.</summary>
+        /// after the always-present rules rung at index 0) instead of appending.</summary>
         private void SetRung(string glyph, string text, string brushKey)
             => SetRungAt(1, glyph, text, brushKey);
 
@@ -245,20 +257,23 @@ namespace AutoCommand.Views
         private static StackPanel MakeRung(string glyph, string text, string brushKey)
         {
             var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
-            panel.Children.Add(new TextBlock
+            var icon = new TextBlock
             {
                 Text = glyph,
                 Width = 22,
-                FontSize = 13,
-                Foreground = (Brush)Application.Current.Resources[brushKey]
-            });
-            panel.Children.Add(new TextBlock
+                FontSize = 13
+            };
+            icon.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
+            panel.Children.Add(icon);
+
+            var label = new TextBlock
             {
                 Text = text,
                 FontSize = 13,
-                TextWrapping = TextWrapping.Wrap,
-                Foreground = (Brush)Application.Current.Resources["TextPrimaryBrush"]
-            });
+                TextWrapping = TextWrapping.Wrap
+            };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "TextPrimaryBrush");
+            panel.Children.Add(label);
             return panel;
         }
     }

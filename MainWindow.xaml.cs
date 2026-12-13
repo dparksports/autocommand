@@ -520,6 +520,7 @@ namespace AutoCommand
             try
             {
                 var res = await FirewallService.Instance.SetAllBlocksEnabledSnapshotAsync(true, false, true, null);
+                Helpers.PanicLease.Clear();
                 BlocksStore.LogFleet("fleet-enabled",
                     $"{res.Changed}/{res.Matched} rule(s) re-armed as the panic lease ran out", "panic-lease");
                 await Helpers.FirewallBaselineManager.ApplyToggleSnapshotAsync(res);
