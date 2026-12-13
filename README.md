@@ -153,3 +153,9 @@ The `systemmonitor/` tree is the preserved precursor, excluded from the app buil
 | "Should I remove my antivirus?" | Your call — they do different jobs. AutoCommand shows what's happening; antivirus scans files. Many people run both. |
 | "What does it send about me?" | Nothing, by default. The narrow lookups in the table above carry no identifier, and the optional install count sends only a random, unlinkable id — all spelled out above and in [PRIVACY.md](docs/PRIVACY.md). |
 | "I blocked something and the internet broke" | Breathe. The 🚑 **Restore Internet** button undoes every block the app made, in one click. |
+
+---
+
+Copyright © 2026 Dan Park.
+Released under the [Apache License 2.0](LICENSE).
+Made with ❤️ in California.
