@@ -1,0 +1,171 @@
+<Window x:Class="AutoCommand.Views.ShareBlocklistWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Share or Import a Blocklist"
+        WindowStartupLocation="CenterOwner" Width="760" Height="560"
+        MinWidth="640" MinHeight="440" ShowInTaskbar="False"
+        Background="{DynamicResource BackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+    <DockPanel Margin="16" LastChildFill="True">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+            <TextBlock FontSize="15" FontWeight="SemiBold"
+                       Text="Share your blocks safely — or preview someone else's before applying"/>
+            <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"
+                       Foreground="{DynamicResource MutedTextBrush}"
+                       Text="Shared bundles carry portable identities only: domains, Windows service names, bare .exe filenames (no directories or usernames), and optional public IPs. Nothing is applied on import until you review and confirm."/>
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button x:Name="CloseBtn" Content="Close" Click="CloseBtn_Click"
+                    Padding="14,4" FontSize="12"/>
+        </StackPanel>
+
+        <TabControl x:Name="ModeTabs">
+            <!-- ═══ TAB 1: EXPORT & SHARE ═══ -->
+            <TabItem Header="📤 Export &amp; Share">
+                <DockPanel Margin="12" LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Top">
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Grid.Column="0" Text="List title:" VerticalAlignment="Center"
+                                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBox Grid.Row="0" Grid.Column="1" x:Name="ExportTitleBox" FontSize="12" Padding="6,4"
+                                     Margin="0,0,0,6" TextChanged="ExportOption_Changed"
+                                     AutomationProperties.Name="Optional title for the shared blocklist"/>
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Text="Note:" VerticalAlignment="Center"
+                                       FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <TextBox Grid.Row="1" Grid.Column="1" x:Name="ExportNoteBox" FontSize="12" Padding="6,4"
+                                     TextChanged="ExportOption_Changed"
+                                     AutomationProperties.Name="Optional description for the shared blocklist"/>
+                        </Grid>
+
+                        <Border Background="{DynamicResource SurfaceAltBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1" CornerRadius="4" Padding="12,10" Margin="0,0,0,10">
+                            <StackPanel>
+                                <TextBlock Text="What to include" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                                <CheckBox x:Name="IncludeDomainsChk" Content="Domains (0) — portable, stays current across CDN rotation"
+                                          IsChecked="True" Margin="0,0,0,4"
+                                          Checked="ExportOption_Changed" Unchecked="ExportOption_Changed"/>
+                                <CheckBox x:Name="IncludeServicesChk" Content="Windows services (0) — portable service-scoped blocks"
+                                          IsChecked="True" Margin="0,0,0,4"
+                                          Checked="ExportOption_Changed" Unchecked="ExportOption_Changed"/>
+                                <CheckBox x:Name="IncludeAppsChk" Content="App filenames (0) — bare .exe names only (paths &amp; usernames stripped)"
+                                          IsChecked="True" Margin="0,0,0,4"
+                                          Checked="ExportOption_Changed" Unchecked="ExportOption_Changed"/>
+                                <CheckBox x:Name="IncludeIpsChk" Content="Raw public IPs (0) — off by default (CDN IPs rotate; private/LAN IPs always excluded)"
+                                          IsChecked="False" Margin="0,0,0,4"
+                                          Checked="ExportOption_Changed" Unchecked="ExportOption_Changed"/>
+                                <CheckBox x:Name="IncludePausedChk" Content="Include paused (OFF) blocks — off by default"
+                                          IsChecked="False" Margin="0,4,0,0"
+                                          Checked="ExportOption_Changed" Unchecked="ExportOption_Changed"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock x:Name="ExportPrivacyText" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource AccentGreenBrush}" Margin="0,0,0,8"
+                                   Text="Privacy guarantee: 0 local paths · 0 usernames · 0 private/LAN IPs included."/>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button x:Name="SaveFileBtn" Content="💾 Save to file…" Click="SaveFileBtn_Click"
+                                    Style="{StaticResource PrimaryButton}" Padding="14,5" FontSize="12" Margin="0,0,8,0"/>
+                            <Button x:Name="CopyJsonBtn" Content="📋 Copy JSON" Click="CopyJsonBtn_Click"
+                                    Padding="14,5" FontSize="12"/>
+                        </StackPanel>
+
+                        <TextBlock x:Name="ExportStatusText" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,6"/>
+                    </StackPanel>
+
+                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="3">
+                        <TextBox x:Name="ExportPreviewBox" IsReadOnly="True"
+                                 FontFamily="Consolas" FontSize="11"
+                                 Background="{DynamicResource SurfaceAltBrush}"
+                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                 BorderThickness="0" Padding="8"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 TextWrapping="NoWrap"/>
+                    </Border>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ═══ TAB 2: IMPORT & PREVIEW ═══ -->
+            <TabItem Header="📥 Import &amp; Preview">
+                <DockPanel Margin="12" LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Top">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                            <Button x:Name="OpenFileBtn" Content="📂 Open file…" Click="OpenFileBtn_Click"
+                                    Style="{StaticResource PrimaryButton}" Padding="14,5" FontSize="12" Margin="0,0,8,0"/>
+                            <Button x:Name="PasteClipboardBtn" Content="📋 Paste from clipboard" Click="PasteClipboardBtn_Click"
+                                    Padding="14,5" FontSize="12" Margin="0,0,12,0"/>
+                            <Button x:Name="SelectSafeBtn" Content="Select safe" Click="SelectSafeBtn_Click"
+                                    Padding="10,4" FontSize="11" Margin="0,0,6,0" IsEnabled="False"/>
+                            <Button x:Name="SelectNoneBtn" Content="Select none" Click="SelectNoneBtn_Click"
+                                    Padding="10,4" FontSize="11" IsEnabled="False"/>
+                        </StackPanel>
+
+                        <TextBlock x:Name="ImportHeaderText" FontSize="12" FontWeight="SemiBold"
+                                   TextWrapping="Wrap" Margin="0,0,0,2"
+                                   Text="Open a .acblocks.json (or domain-blocks.jsonl) file, or paste shared JSON from your clipboard."/>
+                        <TextBlock x:Name="ImportSummaryText" FontSize="11" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MutedTextBrush}" Margin="0,0,0,8"/>
+                    </StackPanel>
+
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                        <Button DockPanel.Dock="Right" x:Name="ApplyImportBtn"
+                                Content="Apply selected blocks" Click="ApplyImportBtn_Click"
+                                Style="{StaticResource PrimaryButton}" Padding="16,5" FontSize="12"
+                                IsEnabled="False"/>
+                        <TextBlock x:Name="ImportStatusText" FontSize="11" TextWrapping="Wrap"
+                                   VerticalAlignment="Center" Margin="0,0,12,0"
+                                   Foreground="{DynamicResource MutedTextBrush}"/>
+                    </DockPanel>
+
+                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="3">
+                        <ListView x:Name="ImportListView" FontSize="12" SelectionMode="Single"
+                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListView.View>
+                                <GridView>
+                                    <GridViewColumn Header="" Width="34">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          IsEnabled="{Binding CanSelect}"
+                                                          Click="ImportRowCheck_Click"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="Type" Width="74"
+                                                    DisplayMemberBinding="{Binding KindLabel}"/>
+                                    <GridViewColumn Header="Target" Width="185"
+                                                    DisplayMemberBinding="{Binding Key}"/>
+                                    <GridViewColumn Header="Review" Width="105">
+                                        <GridViewColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding StatusLabel}"
+                                                           Foreground="{Binding StatusBrush}"
+                                                           FontWeight="SemiBold"/>
+                                            </DataTemplate>
+                                        </GridViewColumn.CellTemplate>
+                                    </GridViewColumn>
+                                    <GridViewColumn Header="Details" Width="280"
+                                                    DisplayMemberBinding="{Binding DetailText}"/>
+                                </GridView>
+                            </ListView.View>
+                        </ListView>
+                    </Border>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</Window>

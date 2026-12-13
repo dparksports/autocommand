@@ -158,6 +158,21 @@ namespace AutoCommand.Contain.Core
             }
         }
 
+        /// <summary>Every IP currently owned by any domain block — used by
+        /// BlocklistShareService so exporting raw IPs does not duplicate
+        /// transient CDN edges already covered by the exported domain.</summary>
+        public HashSet<string> AllOwnedIps()
+        {
+            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            lock (_gate)
+            {
+                foreach (var domainMap in _owned.Values)
+                    foreach (var ip in domainMap.Keys)
+                        result.Add(ip);
+            }
+            return result;
+        }
+
         public static bool IsValidDomain(string candidate)
         {
             if (string.IsNullOrWhiteSpace(candidate)) return false;
