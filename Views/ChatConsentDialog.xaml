@@ -37,6 +37,8 @@
                            Text="• The transcript stays in memory — nothing is written to disk. Every request and tool call lands in %LOCALAPPDATA%\AutoCommand\agent\activity.jsonl, where you can read exactly what left."/>
                 <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"
                            Text="• Changing tools are off by default; turning them on still asks for a confirmation in this app on every single change."/>
+                <TextBlock FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="• While enabled, the Presence view may also compose a brief periodic (~6h) summary from the last hour's bounded counts using the same key and endpoint — unticking consent stops both chat and briefings."/>
             </StackPanel>
         </Border>
 

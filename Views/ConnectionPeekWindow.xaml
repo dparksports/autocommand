@@ -50,13 +50,13 @@
                                TextWrapping="Wrap" Visibility="Collapsed"/>
                 </StackPanel>
             </Border>
-            <Border x:Name="InterceptBanner" Background="#3A2E10" CornerRadius="4" Padding="12,6" Margin="0,8,0,0"
+            <Border x:Name="InterceptBanner" Background="{DynamicResource BadgeAmberBg}" CornerRadius="4" Padding="12,6" Margin="0,8,0,0"
                     Visibility="Collapsed">
                 <DockPanel>
                     <Button x:Name="InterceptStopBtn" DockPanel.Dock="Right" Content="⏹ Stop now"
                             Style="{StaticResource PrimaryButton}" Padding="10,2" Click="InterceptStopBtn_Click"
                             ToolTip="Restores the system proxy, removes the QUIC block rule and untrusts the CA immediately"/>
-                    <TextBlock x:Name="InterceptBannerText" Foreground="#FBBF24" FontSize="11"
+                    <TextBlock x:Name="InterceptBannerText" Foreground="{DynamicResource AccentAmberBrush}" FontSize="11"
                                TextWrapping="Wrap" VerticalAlignment="Center"/>
                 </DockPanel>
             </Border>

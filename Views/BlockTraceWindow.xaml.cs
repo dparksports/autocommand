@@ -37,6 +37,10 @@ namespace AutoCommand.Views
             {
                 var trace = await System.Threading.Tasks.Task.Run(() =>
                     BlockTraceService.Trace(_kind, _key, _ledger));
+
+                // the case-file headline: the same one-line summary the
+                // bridge serves, in the human voice — evidence follows below
+                CaseHeadline.Text = BlockTraceService.Summarize(trace);
                 ReportText.Text = BlockTraceService.FormatReport(trace);
 
                 if (trace.DecisionInferred)

@@ -9,19 +9,22 @@
 # debug (an em-dash once swallowed an exit statement).
 #
 # Usage:
-#   powershell -File scripts/release.ps1 -Version 2026.10.16   # full release (pushes!)
-#   powershell -File scripts/release.ps1 -Version 2026.10.14.2 # same-day follow-up (4th segment)
-#   powershell -File scripts/release.ps1 -Version 2026.10.16 -Yes   # no confirm prompt
-#   powershell -File scripts/release.ps1 -DryRun               # package + verify only
+#   powershell -File scripts/release.ps1 -Version 2026.10.16               # tag + push (release.yml builds & uploads in CI)
+#   powershell -File scripts/release.ps1 -Version 2026.10.14.2             # same-day follow-up (4th segment)
+#   powershell -File scripts/release.ps1 -Version 2026.10.16 -LocalUpload  # also create/upload local zips via gh
+#   powershell -File scripts/release.ps1 -Version 2026.10.16 -Yes          # no confirm prompt
+#   powershell -File scripts/release.ps1 -DryRun                           # package + verify only
 #
 # Full release requires: clean working tree on master, a 'v<Version>' section
 # already written AND COMMITTED in docs/release-notes-history.txt (the single
-# home for release notes - its section becomes the GitHub release body),
-# and `gh` authenticated. Steps: bump csproj -> publish
-# self-contained win-x64 -> verify the exe reports the csproj version -> zip app
-# -> SHA256SUMS.txt (app zip + unblock script) -> confirm -> commit -> tag -> push ->
-# gh release create. If it dies mid-run after the bump, the csproj is left
-# modified - fix and re-run.
+# home for release notes - its section becomes the GitHub release body).
+# Steps: bump all three shipped csprojs (AutoCommand, AgentProxy, Light) ->
+# publish self-contained win-x64 -> verify all three exes report the csproj
+# version -> zip app + Light -> SHA256SUMS.txt -> confirm -> commit -> tag ->
+# push. By default pushing the v20* tag hands release creation, asset upload
+# and same-day pruning to .github/workflows/release.yml (avoiding a double-
+# upload race); pass -LocalUpload to upload locally via gh as well. If it dies
+# mid-run after the bump, the csprojs are left modified - fix and re-run.
 #
 # The standalone SvchostAnalyzer.exe is not built or shipped anymore; the app
 # traces in-process via SvchostAnalyzer.Core. The headless boot-autostart host
@@ -31,7 +34,8 @@
 param(
     [string]$Version,
     [switch]$DryRun,
-    [switch]$Yes
+    [switch]$Yes,
+    [switch]$LocalUpload
 )
 
 $ErrorActionPreference = 'Stop'
@@ -98,22 +102,29 @@ if (-not $DryRun) {
     [System.IO.File]::WriteAllText((Join-Path $repoRoot $notesFile), $notes,
         (New-Object System.Text.UTF8Encoding($false)))
 
-    if ([version]$Version -eq [version]$currentVersion) {
-        Step "csproj is already at v$Version (pre-bumped) - skipping the bump"
-    }
-    else {
-        Step "Bumping AutoCommand.csproj to $Version (currently v$currentVersion)"
-        $newText = $csprojText -replace "(?m)^(\s*<Version>)[\d.]+(</Version>\s*)$", "`${1}$Version`${2}"
-        if ($newText -eq $csprojText) { Die 'failed to rewrite <Version> in AutoCommand.csproj' }
-        [System.IO.File]::WriteAllText($csproj, $newText)
-
-        # The proxy's csproj follows the app's version (serverInfo / deps.json
-        # must never disagree with the release they shipped in).
-        $proxyCsproj = Join-Path $repoRoot 'AgentProxy\AutoCommand.AgentProxy.csproj'
-        $proxyText = [System.IO.File]::ReadAllText($proxyCsproj)
-        $newProxyText = $proxyText -replace "(?m)^(\s*<Version>)[\d.]+(</Version>\s*)$", "`${1}$Version`${2}"
-        if ($newProxyText -eq $proxyText) { Die 'failed to rewrite <Version> in AgentProxy\AutoCommand.AgentProxy.csproj' }
-        [System.IO.File]::WriteAllText($proxyCsproj, $newProxyText)
+    # All three shipped csprojs move in lockstep (AutoCommand, AgentProxy, Light).
+    # Check each independently so a partial pre-bump or crash recovery finishes cleanly.
+    $versionedCsprojs = @(
+        'AutoCommand.csproj',
+        'AgentProxy\AutoCommand.AgentProxy.csproj',
+        'shells\AutoCommand.Light\AutoCommand.Light.csproj'
+    )
+    foreach ($relPath in $versionedCsprojs) {
+        $fullPath = Join-Path $repoRoot $relPath
+        $text = [System.IO.File]::ReadAllText($fullPath)
+        if ($text -notmatch '(?m)^\s*<Version>([\d.]+)</Version>\s*$') {
+            Die "cannot read <Version> from $relPath"
+        }
+        $fileVer = $Matches[1]
+        if ([version]$Version -eq [version]$fileVer) {
+            Step "$relPath is already at v$Version (pre-bumped) - skipping the bump"
+        }
+        else {
+            Step "Bumping $relPath to $Version (currently v$fileVer)"
+            $updated = $text -replace "(?m)^(\s*<Version>)[\d.]+(</Version>\s*)$", "`${1}$Version`${2}"
+            if ($updated -eq $text) { Die "failed to rewrite <Version> in $relPath" }
+            [System.IO.File]::WriteAllText($fullPath, $updated)
+        }
     }
 }
 
@@ -212,11 +223,11 @@ if (-not $Yes) {
 
 # -- Commit, tag, push, release -----------------------------------------------
 Step "Committing and tagging v$Version"
-git add AutoCommand.csproj AgentProxy\AutoCommand.AgentProxy.csproj
-# A pre-bumped tree has BOTH files already at the target version - nothing
+git add AutoCommand.csproj AgentProxy\AutoCommand.AgentProxy.csproj shells\AutoCommand.Light\AutoCommand.Light.csproj
+# A pre-bumped tree has all three files already at the target version - nothing
 # staged, nothing to commit; the tag alone marks the release point.
 # (--quiet prints nothing either way: branch on $LASTEXITCODE, not output.)
-git diff --cached --quiet -- AutoCommand.csproj "AgentProxy/AutoCommand.AgentProxy.csproj"
+git diff --cached --quiet -- AutoCommand.csproj "AgentProxy/AutoCommand.AgentProxy.csproj" "shells/AutoCommand.Light/AutoCommand.Light.csproj"
 if ($LASTEXITCODE -eq 0) {
     Step "version files already committed - skipping the release commit"
 }
@@ -233,20 +244,25 @@ Assert-Exit 'git push master'
 git push origin "v$Version"
 Assert-Exit 'git push tag'
 
-Step "Creating GitHub release"
-# Assets go up ONE PER gh CALL, not as one create-with-assets call: gh
-# uploads in parallel and its own retry after a transient socket error
-# races itself into HTTP 422 "ReleaseAsset.name already exists" (seen on
-# two consecutive releases), then rolls back the whole release. Serial
-# create-then-upload with --clobber cannot race itself.
-gh release create "v$Version" --title "v$Version" --notes-file $notesFile
-Assert-Exit 'gh release create (release shell)'
-gh release upload "v$Version" $appZip --clobber
-Assert-Exit 'gh release upload (app zip)'
-gh release upload "v$Version" $lightZip --clobber
-Assert-Exit 'gh release upload (Light zip)'
-gh release upload "v$Version" $unblockPs1 $sumsFile --clobber
-Assert-Exit 'gh release upload (unblock script + sums)'
+if ($LocalUpload) {
+    Step "Creating GitHub release locally (-LocalUpload)"
+    # Assets go up ONE PER gh CALL, not as one create-with-assets call: gh
+    # uploads in parallel and its own retry after a transient socket error
+    # races itself into HTTP 422 "ReleaseAsset.name already exists" (seen on
+    # two consecutive releases), then rolls back the whole release. Serial
+    # create-then-upload with --clobber cannot race itself.
+    gh release create "v$Version" --title "v$Version" --notes-file $notesFile
+    Assert-Exit 'gh release create (release shell)'
+    gh release upload "v$Version" $appZip --clobber
+    Assert-Exit 'gh release upload (app zip)'
+    gh release upload "v$Version" $lightZip --clobber
+    Assert-Exit 'gh release upload (Light zip)'
+    gh release upload "v$Version" $unblockPs1 $sumsFile --clobber
+    Assert-Exit 'gh release upload (unblock script + sums)'
+}
+else {
+    Step "Tag v$Version pushed - .github/workflows/release.yml will build, attach assets, and prune same-day releases in CI (pass -LocalUpload to upload locally too)"
+}
 
 # -- README mirror retired -------------------------------------------------------
 # This repository IS the former "archived original repo" (dparksports/

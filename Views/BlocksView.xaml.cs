@@ -338,6 +338,22 @@ namespace AutoCommand.Views
             UpdateSortHeaderGlyphs();
             IsVisibleChanged += (s, e) => { if (IsVisible) { _ = ReloadAsync(); MaybeShowAuditDigest(); } };
             Loaded += (s, e) => _ = ReloadAsync();
+            // Operator gate (AutoCommand.Helpers.OperatorMode): the mass
+            // pause/restore controls hide from novices — the per-block actions
+            // and the guarded preview sheets stay exactly as they were.
+            ApplyOperatorMode();
+            AutoCommand.Helpers.OperatorMode.Changed += ApplyOperatorMode;
+        }
+
+        /// <summary>Mass operations only: "stop all blocking" and "re-enable
+        /// everything paused" act on the whole rule set at once. Novices get
+        /// per-block controls and the status-bar 🚑 Restore Internet; operators
+        /// keep the bulk moves one Settings toggle away.</summary>
+        private void ApplyOperatorMode()
+        {
+            var vis = AutoCommand.Helpers.OperatorMode.Enabled ? Visibility.Visible : Visibility.Collapsed;
+            PauseActiveBtn.Visibility = vis;
+            ResumePausedBtn.Visibility = vis;
         }
 
         public System.Threading.Tasks.Task RefreshIfLoadedAsync(

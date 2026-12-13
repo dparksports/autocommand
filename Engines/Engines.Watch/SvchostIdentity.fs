@@ -147,6 +147,11 @@ type SvchostPidIdentity() =
     /// <summary>Readable command line without -k — the SCM always passes -k.</summary>
     member val NoK: bool = false with get, set
 
+    /// <summary>Live process start time (UTC) from Win32_Process.CreationDate —
+    /// null when the PID is gone or unreadable. Lets callers (BlockTraceService)
+    /// reject recycled PIDs before attributing an old hit to a newer svchost.</summary>
+    member val CreationUtc: Nullable<DateTime> = Nullable() with get, set
+
 /// <summary>
 /// One-shot svchost identity resolution per PID: the SCM's Win32_Service
 /// map (ground truth, readable non-elevated) plus the Win32_Process
@@ -198,7 +203,7 @@ type SvchostIdentityService private () =
         try
             use s =
                 new ManagementObjectSearcher(
-                    sprintf "SELECT CommandLine FROM Win32_Process WHERE ProcessId = %d" pid
+                    sprintf "SELECT CommandLine, CreationDate FROM Win32_Process WHERE ProcessId = %d" pid
                 )
 
             let mutable taken = false
@@ -208,7 +213,14 @@ type SvchostIdentityService private () =
                     // C# reads the FIRST row and breaks — even a null
                     // CommandLine wins over later rows (there is only ever one).
                     taken <- true
-                    cmd <- moProp (o :?> ManagementObject) "CommandLine"
+                    let mo = o :?> ManagementObject
+                    cmd <- moProp mo "CommandLine"
+                    let dmtf = moProp mo "CreationDate"
+
+                    if not (String.IsNullOrEmpty dmtf) then
+                        try
+                            id.CreationUtc <- Nullable(ManagementDateTimeConverter.ToDateTime(dmtf).ToUniversalTime())
+                        with _ -> ()
         with _ ->
             // best-effort: hidden line is the normal non-elevated case
             ()
