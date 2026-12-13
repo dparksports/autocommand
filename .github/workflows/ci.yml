@@ -45,17 +45,24 @@ jobs:
         # always carries the word Severity.)
         shell: pwsh
         run: |
-          $out = dotnet list AutoCommand.csproj package --vulnerable --include-transitive
-          Write-Host $out
-          if ($out -match 'has the following vulnerable packages') {
-            throw 'Vulnerable packages found - fix before merging'
+          foreach ($proj in @('AutoCommand.csproj', 'shells/AutoCommand.Light/AutoCommand.Light.csproj')) {
+            Write-Host "== vuln scan: $proj =="
+            $out = dotnet list $proj package --vulnerable --include-transitive
+            Write-Host $out
+            if ($out -match 'has the following vulnerable packages') {
+              throw "Vulnerable packages found in $proj - fix before merging"
+            }
           }
 
       - name: Build (Release)
-        run: dotnet build AutoCommand.csproj -c Release
+        run: |
+          dotnet build AutoCommand.csproj -c Release
+          dotnet build shells/AutoCommand.Light/AutoCommand.Light.csproj -c Release
 
       - name: Build (Debug)
-        run: dotnet build AutoCommand.csproj -c Debug
+        run: |
+          dotnet build AutoCommand.csproj -c Debug
+          dotnet build shells/AutoCommand.Light/AutoCommand.Light.csproj -c Debug
 
       - name: Offline suites (strict)
         shell: pwsh
@@ -75,6 +82,7 @@ jobs:
             'tests/ProxyInstallSelfTest',
             'tests/BridgeSelfTest',
             'tests/DirectChatSelfTest',
+            'tests/AnalystSelfTest',
             'tests/PyTraceSelfTest',
             'tests/InterceptSelfTest',
             'tests/HardenSelfTest',

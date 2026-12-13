@@ -14,12 +14,13 @@
     <!-- Suppress duplicate-attribute CS0579 from the WPF XAML designer _wpftmp project -->
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
-    <!-- Keep the bridge self-test's obj\ auto-sources out of the default
-         glob: with this many Compile Remove patterns the BridgeSelfTest\**
-         remove does not reliably match its obj\ subtree (its generated
-         AssemblyInfo.cs collides with GeneratedVersionInfo.cs, CS0579),
-         while DefaultItemExcludes is applied at glob time and always does. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);tests\BridgeSelfTest\**</DefaultItemExcludes>
+    <!-- Keep every side project's sources, XAML pages and obj\ auto-generated
+         AssemblyInfo.cs files out of the root app's default globs at glob time:
+         with AutoCommand.csproj at the repo root, Compile Remove alone can miss
+         nested obj\ subtrees during -r win-x64 publish (causing CS0579
+         collisions with GeneratedVersionInfo.cs), whereas DefaultItemExcludes
+         always applies before globbing. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests\**;core\**;Engines\**;product\**;shells\**;AgentProxy\**;MatrixRain\**;OneSettingsCadence\**;ShieldsUp\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
