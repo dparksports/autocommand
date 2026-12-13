@@ -17,6 +17,82 @@ run release.ps1. Format contract (the scripts parse this file):
   GitHub verbatim. Bodies keep the markdown the release page used to
   render; only this file's own layout is plain text.
 ================================================================================
+v2026.12.13 (2026-12-13)
+================================================================================
+
+# v2026.12.13 — plain-language front door, Presence, Panic lease & Tier-2 analyst
+
+**AutoCommand now greets you with an honest posture instead of raw plumbing:
+the new Presence landing tab breathes with real traffic and draws a 60-minute
+horizon, Process Monitor speaks plain English with millisecond timestamps and
+collapsible packet columns, the 🚑 Restore Internet button opens a 10-minute
+auto-re-arming lease with a live connectivity ladder, and an opt-in Tier-2
+analyst composes periodic briefings under a strict, tested honesty contract.**
+
+## NEW — Presence & Tier-2 analyst briefings
+
+- **Presence landing tab (`Views/PresenceView`):** one breathing mark (cycle
+  speed follows real traffic), one honest posture sentence ("Standing by",
+  "All quiet. I'm watching.", held-asks notice, or containment), a 60-minute
+  activity/denial horizon, and a rate-limited red containment sweep. Hover
+  opens an interactive card with counts and a clickable "See the whole day →"
+  jump to Process Monitor.
+- **Cross-shell waiting ring:** `AutoCommand.Light`'s gate snapshots pending
+  asks to `%LOCALAPPDATA%\AutoCommand\light_tickets.json`, lighting the amber
+  waiting ring and orbiting dot in the main app's Presence view.
+- **Tier-2 analyst briefings (`AnalystService` + `Assets/analyst-prompt.md`):**
+  when Ask AutoCommand consent is enabled with a valid API key, composes a
+  STRICT-JSON briefing about every 6 hours from the same bounded snapshot the
+  posture reads. Prose, invalid tones, or malformed replies are discarded
+  without touching the UI; users can amend the rules via
+  `%LOCALAPPDATA%\AutoCommand\analyst-prompt.md`; unticking consent stops
+  both chat and briefings immediately (`tests/AnalystSelfTest`, 29 checks).
+
+## NEW — Panic view, 10-minute lease & honest connectivity ladder
+
+- **🚑 Restore Internet (`Views/PanicWindow` + `Helpers/PanicLease`):** pauses
+  every AutoCommand block rule on a self-expiring 10-minute lease (flushes DNS
+  automatically, counts down live, and re-arms itself even if the app was
+  closed when the lease lapsed — keeping `panic_lease.txt` until re-arm
+  succeeds).
+- **Live connectivity ladder (`Helpers/NetworkRepair`):** separates "our
+  rules", raw egress (`1.1.1.1:53` TCP with cancellation), and direct OS DNS
+  resolution (`one.one.one.one`, no HTTP request to vendor endpoints) so you
+  know immediately whether an outage is AutoCommand, DNS, or upstream.
+
+## CHANGED — plain-language Process Monitor, Operator mode & case files
+
+- **Shared `VerdictChip` ("What is it?"):** Process Monitor now links
+  `AutoCommand.Light.Core` directly so both shells explain each row with the
+  same voice; **"When"** displays `HH:mm:ss.fff` timestamps; packet counters
+  collapse behind a persisted **Advanced columns** toggle; zero-count
+  Ignored/Blocked badges render neutral gray instead of red.
+- **Operator mode (`Helpers/OperatorMode`):** destructive and plumbing-grade
+  controls hide behind a live Settings → Appearance toggle (nothing removed —
+  one toggle reveals everything across Monitor, Blocks, Rules, and Firewall).
+- **Case-file trace windows & unified vocabulary:** `BlockTraceWindow` leads
+  with a plain-English headline above the forensic report, `ProcessTraceWindow`
+  drops the "PID Inquiry" label, and decision surfaces share one vocabulary
+  ("Let it", "Block it", "Restore internet").
+- **Theme & accessibility:** replaced hardcoded red/amber hexes with dynamic
+  theme brushes and added `AutomationProperties.Name` across key navigation
+  and panic controls.
+
+## FIXED — provenance, CI & release pipeline
+
+- **PID-recycle protection in `BlockTraceService`:** live SCM resolution now
+  verifies `Win32_Process.CreationDate` (`SvchostPidIdentity.CreationUtc`)
+  against the hit and archived EID 1 birth time so a recycled PID from a later
+  boot never misattributes historical block hits.
+- **Build & release hygiene:** `ci.yml` and `local-ci.ps1` now scan and build
+  `AutoCommand.Light` (Release + Debug) and run `tests/AnalystSelfTest`;
+  `release.ps1` bumps and stages all three `.csproj` files in lockstep and
+  hands release upload/pruning to `release.yml` by default (`-LocalUpload`
+  opt-in); `release.yml` matches single-file compression and `.pdb` stripping
+  for `AgentProxy`; `AutoCommand.csproj` excludes all side-project trees via
+  `DefaultItemExcludes`; Apache 2.0 license and copyright notice standardized.
+
+================================================================================
 v2026.11.30 (2026-11-30)
 ================================================================================
 
