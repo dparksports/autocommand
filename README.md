@@ -24,6 +24,8 @@ Keep your antivirus. This is the other half. Many people run both.
 2. **Right-click `AutoCommand.exe` → Run as administrator** — the same reason Task Manager asks: to see the whole machine, not just your user. Windows may show a blue "protected your PC" screen because the app isn't from a big company: **More info → Run anyway**. It's open source — anyone can read exactly what it does, and that's rather the point.
 3. **Look around.** The first screen lists every program talking to the internet right now. Looking changes nothing.
 
+**Prefer something simpler?** The same release ships **AutoCommand Light** — `AutoCommand.Light-v…-win-x64.zip` — a second, beginner-facing shell (the code lives in [`shells/AutoCommand.Light/`](shells/AutoCommand.Light/)) over the same engines: fewer surfaces, the plain-English basics. And if Windows SmartScreen or Smart App Control keeps blocking the extracted files, the release also includes `unblock-autocommand.ps1`: right-click → **Run with PowerShell** and it removes the Mark-of-the-Web from the folder's files — exactly what the built-in `Unblock-File` cmdlet does; file contents are never touched.
+
 **Air-gapped PCs:** AutoCommand itself needs no internet — the zip is self-contained and everything it records stays on the machine. The one exception is **Sysmon**, which Microsoft licenses so it can't be bundled (the Spawns timeline and network attribution need it). On an offline PC: download [`Sysmon64.exe`](https://live.sysinternals.com/Sysmon64.exe) on any connected machine, move it over by USB, drop it next to `AutoCommand.exe` (or in its `tools` folder), or answer **Yes** when the offline message offers *"use a local copy"*. [Sysinternals license terms](https://learn.microsoft.com/en-us/sysinternals/license-terms) apply to your copy.
 
 ## One row tells the whole story
@@ -109,7 +111,7 @@ The **Ask AutoCommand** tab is the direct line: you ask in plain English and the
 | Secure-boot DBX blob (Shields Up) | the fetch for that one file | Microsoft |
 | Ask AutoCommand (opt-in chat) | your conversation text + the tool answers the model reads | the GLM endpoint you pick in the tab (Z.ai / Zhipu), HTTPS |
 
-The one optional extra — an install count so the project can show how many people actually use it — is **off unless you say yes**. Opting in sends once a day: app name, build date, Windows build, and one **random id the app invents itself** — never taken from your hardware, account, or IP, and erased for good if you withdraw consent (opting back in later invents a fresh, unlinked one). Your IP address is never stored. We designed the count to meet what GDPR/UK GDPR, CCPA/CPRA, LGPD, PIPEDA and similar laws require for data of this kind — informed opt-in, minimum data, easy withdrawal — with the server code public so you can verify rather than trust. Details: [PRIVACY.md](docs/PRIVACY.md).
+The one optional extra — an install count so the project can show how many people actually use it — is **off unless you say yes**. Opting in sends once a day: app name, build date, Windows build, and one **random id the app invents itself** — never taken from your hardware, account, or IP, and erased for good if you withdraw consent (opting back in later invents a fresh, unlinked one). Your IP address is never stored. Because the id is pseudonymous, [PRIVACY.md](docs/PRIVACY.md) treats it as personal data and states the design intent: informed opt-in, minimum data, transparency, easy withdrawal, no sale or sharing as those words are used by CCPA/CPRA-style laws. That is a design claim, not legal advice — and the server code is public in this repository's `telemetry/` folder so you can verify rather than trust.
 
 ## Built to leave
 
@@ -136,13 +138,13 @@ dotnet build AutoCommand.csproj -c Release
 # self-contained build (what the releases ship)
 dotnet publish AutoCommand.csproj -c Release -r win-x64 --self-contained
 
-# offline self-test suites (synthetic inputs, run anywhere) — fifteen of them, e.g.
+# offline self-test suites (synthetic inputs, run anywhere) — nineteen of them, e.g.
 dotnet run --project tests/ContainSelfTest
 dotnet run --project tests/HardenSelfTest
 dotnet run --project tests/WslSelfTest
 ```
 
-The `systemmonitor/` tree is the preserved precursor, excluded from the app build on purpose — don't expect it to compile into anything. Release automation lives in [`.github/workflows/`](.github/workflows/): every push runs the self-test gate (plus a dependency-vulnerability check), and a `v20…` tag builds and attaches the release zip with checksums — one release per day. The README infographics are generated: `deno run --allow-read --allow-write assets/generate_infographics.mjs` (was Python; the Apple-HIG redesign ships as Deno). Bugs and ideas: [SUPPORT.md](docs/SUPPORT.md); security reports: [SECURITY.md](docs/SECURITY.md) — please use private reporting.
+The precursor's history lives in [docs/history/](docs/history/) and in the separate [SystemMonitor](https://github.com/dparksports/SystemMonitor) repository — there is no `systemmonitor/` tree here. Release automation lives in [`.github/workflows/`](.github/workflows/): every push runs the self-test gate — sixteen suites strictly, two more advisory (`RainSelfTest` needs a human reading its fps title, so it runs at the desk) — plus a dependency-vulnerability check, and a `v20…` tag builds and attaches the release zips with checksums — one release per day. The README infographics are generated: `deno run --allow-read --allow-write Assets/generate_infographics.mjs` (was Python; the Apple-HIG redesign ships as Deno). Bugs and ideas: [SUPPORT.md](docs/SUPPORT.md); security reports: [SECURITY.md](docs/SECURITY.md) — please use private reporting.
 
 ## Common questions
 
